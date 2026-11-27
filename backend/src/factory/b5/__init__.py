@@ -1,0 +1,180 @@
+"""B5: TaskProposer — deterministic Type A selection and grounded Type B proposals."""
+
+import json
+from pydantic import BaseModel, ValidationError
+
+from factory.b0 import (
+    Candidate,
+    LLMClient,
+    PathValidationError,
+    SchemaValidationError,
+    TaskIdea,
+    validate_relative_path,
+)
+
+
+class _IdeaListResponse(BaseModel):
+    ideas: list[TaskIdea]
+
+
+def _parse_ideas(raw_content: str, parsed: dict | None) -> list[TaskIdea]:
+    data = parsed
+    if data is None:
+        try:
+            data = json.loads(raw_content)
+        except json.JSONDecodeError as exc:
+            raise SchemaValidationError(f"Invalid JSON from PROPOSER: {exc}") from exc
+    try:
+        return _IdeaListResponse.model_validate(data).ideas
+    except ValidationError as exc:
+        raise SchemaValidationError(f"Invalid TaskIdea payload: {exc}") from exc
+
+
+class TaskProposer:
+    """Proposes Type A and Type B task ideas from ranked code candidates."""
+
+    def __init__(self, llm: LLMClient) -> None:
+        self._llm = llm
+
+    def propose(
+        self,
+        candidates: list[Candidate],
+        task_type: str,
+        quota: int,
+        existing_titles: list[str] | None = None,
+    ) -> list[TaskIdea]:
+        """Return up to `quota` deduplicated TaskIdea items for the requested task type."""
+        if task_type not in ("A", "B"):
+            raise ValueError(f"Unsupported task_type: {task_type!r}")
+        if quota <= 0 or not candidates:
+            return []
+
+        seen_titles = {t.strip().lower() for t in (existing_titles or [])}
+
+        if task_type == "A":
+            return self._propose_type_a(candidates, quota, seen_titles)
+        return self._propose_type_b(candidates, quota, seen_titles)
+
+    def _propose_type_a(
+        self,
+        candidates: list[Candidate],
+        quota: int,
+        seen_titles: set[str],
+    ) -> list[TaskIdea]:
+        eligible: list[tuple[Candidate, str]] = []
+        for cand in candidates:
+            if not cand.covered_by:
+                continue
+            title = f"Restore {cand.symbol} in {cand.file}"
+            if title.lower() in seen_titles:
+                continue
+            eligible.append((cand, title))
+
+        ideas: list[TaskIdea] = []
+        used_files: set[str] = set()
+        deferred: list[tuple[Candidate, str]] = []
+
+        # Pass 1: maximize file diversity
+        for cand, title in eligible:
+            if cand.file in used_files:
+                deferred.append((cand, title))
+                continue
+            seen_titles.add(title.lower())
+            used_files.add(cand.file)
+            ideas.append(self._make_type_a_idea(cand, title))
+            if len(ideas) >= quota:
+                return ideas
+
+        # Pass 2: backfill remaining quota from same-file candidates
+        for cand, title in deferred:
+            if title.lower() in seen_titles:
+                continue
+            seen_titles.add(title.lower())
+            ideas.append(self._make_type_a_idea(cand, title))
+            if len(ideas) >= quota:
+                break
+        return ideas
+
+    @staticmethod
+    def _make_type_a_idea(cand: Candidate, title: str) -> TaskIdea:
+        return TaskIdea(
+            task_type="A",
+            title=title,
+            rationale=f"Restore covered {cand.kind} {cand.symbol} ({cand.coverage_pct:.0f}% covered).",
+            target_files=[cand.file],
+            candidate=cand,
+        )
+
+    def _propose_type_b(
+        self,
+        candidates: list[Candidate],
+        quota: int,
+        seen_titles: set[str],
+    ) -> list[TaskIdea]:
+        summary = [
+            {
+                "file": c.file,
+                "symbol": c.symbol,
+                "kind": c.kind,
+                "start_line": c.start_line,
+                "end_line": c.end_line,
+                "score": c.score,
+            }
+            for c in candidates[: max(quota * 2, 5)]
+        ]
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Propose grounded Type B Python coding tasks. "
+                    "Return JSON matching {'ideas': [TaskIdea...]}."
+                ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "quota": quota,
+                        "existing_titles": sorted(seen_titles),
+                        "candidates": summary,
+                    }
+                ),
+            },
+        ]
+        result = self._llm.complete("PROPOSER", messages, schema=_IdeaListResponse)
+        raw_ideas = _parse_ideas(result.content, result.parsed)
+
+        filtered: list[TaskIdea] = []
+        used_files: set[str] = set()
+        deferred: list[TaskIdea] = []
+
+        for idea in raw_ideas:
+            key = idea.title.strip().lower()
+            if not key or key in seen_titles or not idea.target_files:
+                continue
+            try:
+                normalized_files = [validate_relative_path(p) for p in idea.target_files]
+            except PathValidationError:
+                continue
+            clean = idea.model_copy(
+                update={"task_type": "B", "target_files": normalized_files}
+            )
+            primary_file = normalized_files[0]
+            if primary_file in used_files:
+                deferred.append(clean)
+                continue
+            seen_titles.add(key)
+            used_files.add(primary_file)
+            filtered.append(clean)
+            if len(filtered) >= quota:
+                return filtered
+
+        for clean in deferred:
+            key = clean.title.strip().lower()
+            if key in seen_titles:
+                continue
+            seen_titles.add(key)
+            filtered.append(clean)
+            if len(filtered) >= quota:
+                break
+        return filtered
