@@ -1,0 +1,301 @@
+"""B10 Orchestrator: state machine, retry routing, global budgets, and persistence."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any, Literal
+
+from factory.b0.config import FactoryConfig
+from factory.b0.contracts import Store
+from factory.b0.errors import (
+    BudgetExhaustedError,
+    FactoryError,
+    ReplayMismatchError,
+    SandboxInfraError,
+    SecurityPolicyError,
+)
+from factory.b0.schemas import (
+    Candidate,
+    EvalResult,
+    GateResult,
+    RunManifest,
+    RunSummary,
+    TaskBundle,
+    TaskIdea,
+)
+
+RetryTarget = Literal["candidate", "idea", "spec", "reject"]
+
+_BLOCKING_ERRORS = (
+    BudgetExhaustedError,
+    ReplayMismatchError,
+    SecurityPolicyError,
+)
+
+
+def route_retry_target(gate_results: list[GateResult]) -> RetryTarget:
+    """Route a failed validation outcome to its permitted retry stage or 'reject'."""
+    failed = [g for g in gate_results if g.verdict == "fail"]
+    if not failed:
+        return "reject"
+    codes = {g.reason_code.upper() for g in failed if g.reason_code}
+    if "DUPLICATE" in codes or "DEDUPE_FAIL" in codes:
+        return "candidate"
+    if "AMBIGUOUS_SPEC" in codes:
+        return "idea"
+    if any(c in codes for c in ("ARENA_SURVIVED", "WEAK_TESTS", "ARTIFACT_FAIL")):
+        return "spec"
+    return "reject"
+
+
+class Orchestrator:
+    """Deterministic pipeline orchestrator for B10."""
+
+    def __init__(
+        self,
+        config: FactoryConfig,
+        ingestor: Any,
+        analyzer: Any,
+        proposer: Any,
+        writer: Any,
+        stubber: Any,
+        solver: Any,
+        test_gen: Any,
+        gates: Any,
+        eval_harness: Any,
+        store: Store,
+    ) -> None:
+        self._config = config
+        self._ingestor = ingestor
+        self._analyzer = analyzer
+        self._proposer = proposer
+        self._writer = writer
+        self._stubber = stubber
+        self._solver = solver
+        self._test_gen = test_gen
+        self._gates = gates
+        self._eval = eval_harness
+        self._store = store
+
+    def run(self, run_id: str, workspace_root: Path) -> RunSummary:
+        if not run_id or not run_id.strip():
+            raise FactoryError("run_id must not be empty")
+        if self._config.tasks < 0:
+            raise FactoryError("tasks must be >= 0")
+        if self._config.budgets.max_retries_per_task < 0:
+            raise FactoryError("max_retries_per_task must be >= 0")
+        if self._config.budgets.max_wall_time_s <= 0:
+            raise FactoryError("max_wall_time_s must be > 0")
+
+        deadline = time.monotonic() + self._config.budgets.max_wall_time_s
+        repo_spec = None
+        candidates: list[Candidate] = []
+        ideas: list[TaskIdea] = []
+
+        try:
+            repo_spec = self._ingestor.ingest(
+                self._config.repo_url,
+                self._config.repo_sha,
+                workspace_root=workspace_root,
+            )
+            candidates = self._analyzer.rank_candidates(repo_spec)
+            ideas = self._proposer.propose(repo_spec, candidates, self._config.tasks)
+        except FactoryError:
+            manifest = RunManifest(
+                run_id=run_id,
+                repo_sha=self._config.repo_sha,
+                provider_identity=repo_spec.runtime_provider if repo_spec else "",
+                runtime_identity=repo_spec.immutable_runtime_id if repo_spec else "",
+                dependency_hash=repo_spec.dependency_hash if repo_spec else "",
+            )
+            summary = RunSummary(
+                run_id=run_id,
+                proposed=0,
+                accepted=0,
+                rejected=0,
+                errored=1,
+                blocked=True,
+            )
+            self._store.save_run(manifest, summary)
+            return summary
+
+        sliced_ideas = ideas[: self._config.tasks]
+        proposed = len(sliced_ideas)
+        accepted = 0
+        rejected = 0
+        errored = 0
+        blocked = False
+        seen_titles = {idea.title for idea in sliced_ideas}
+
+        for idx, initial_idea in enumerate(sliced_ideas, start=1):
+            if time.monotonic() > deadline:
+                blocked = True
+                break
+
+            task_id = f"task-{idx:03d}"
+            bundle = self._process_task(task_id, repo_spec, initial_idea, candidates, seen_titles)
+            self._store.save_task(bundle)
+
+            if bundle.error is not None:
+                errored += 1
+                if any(cls.__name__ in bundle.error for cls in _BLOCKING_ERRORS):
+                    blocked = True
+                    break
+            elif (
+                any(g.verdict == "pass" for g in bundle.gate_results)
+                and not any(g.verdict in ("fail", "error") for g in bundle.gate_results)
+            ):
+                accepted += 1
+            else:
+                rejected += 1
+
+        manifest = RunManifest(
+            run_id=run_id,
+            repo_sha=repo_spec.sha,
+            provider_identity=repo_spec.runtime_provider,
+            runtime_identity=repo_spec.immutable_runtime_id,
+            dependency_hash=repo_spec.dependency_hash,
+        )
+        summary = RunSummary(
+            run_id=run_id,
+            proposed=proposed,
+            accepted=accepted,
+            rejected=rejected,
+            errored=errored,
+            blocked=blocked,
+        )
+        self._store.save_run(manifest, summary)
+        return summary
+
+    def _process_task(
+        self,
+        task_id: str,
+        repo_spec: Any,
+        idea: TaskIdea,
+        candidates: list[Candidate],
+        seen_titles: set[str],
+    ) -> TaskBundle:
+        max_retries = self._config.budgets.max_retries_per_task
+        attempt = 0
+        current_idea = idea
+        spec = None
+        stub_patch = None
+        ref_patch = None
+        tests = None
+        gate_results: list[GateResult] = []
+        arena_result = None
+        history: list[dict[str, Any]] = []
+
+        while True:
+            attempt += 1
+            try:
+                if spec is None:
+                    spec = self._writer.write_spec(current_idea, repo_spec)
+                if stub_patch is None:
+                    stub_patch, snapshot = self._stubber.build_stub_and_snapshot(spec, repo_spec)
+                else:
+                    _, snapshot = self._stubber.build_stub_and_snapshot(spec, repo_spec)
+                if ref_patch is None:
+                    ref_patch = self._solver.generate(current_idea, spec, snapshot, role="SOLVER_A")
+                if tests is None:
+                    tests = self._test_gen.generate(current_idea, spec, snapshot)
+
+                bundle = TaskBundle(
+                    task_id=task_id,
+                    idea=current_idea,
+                    spec=spec,
+                    stub_patch=stub_patch,
+                    reference_patch=ref_patch,
+                    tests=tests,
+                    attempt_history=history,
+                )
+                gate_results, arena_result = self._gates.verify(bundle)
+                if any(g.verdict == "error" for g in gate_results):
+                    return bundle.model_copy(
+                        update={
+                            "gate_results": gate_results,
+                            "arena_result": arena_result,
+                            "error": "Gate infrastructure error",
+                        }
+                    )
+
+                if not any(g.verdict == "fail" for g in gate_results):
+                    eval_results = self._run_evaluations(bundle)
+                    return bundle.model_copy(
+                        update={
+                            "gate_results": gate_results,
+                            "arena_result": arena_result,
+                            "eval_results": eval_results,
+                        }
+                    )
+
+                target = route_retry_target(gate_results)
+                history.append({"attempt": attempt, "target": target})
+                if target == "reject" or attempt > max_retries:
+                    return bundle.model_copy(
+                        update={
+                            "gate_results": gate_results,
+                            "arena_result": arena_result,
+                            "attempt_history": history,
+                        }
+                    )
+
+                if target == "candidate":
+                    next_ideas = self._proposer.propose(repo_spec, candidates, 3)
+                    fresh = [i for i in next_ideas if i.title not in seen_titles]
+                    if not fresh:
+                        return bundle.model_copy(
+                            update={
+                                "gate_results": gate_results,
+                                "arena_result": arena_result,
+                                "attempt_history": history,
+                            }
+                        )
+                    current_idea = fresh[0]
+                    seen_titles.add(current_idea.title)
+                    spec = None
+                    stub_patch = None
+                    ref_patch = None
+                    tests = None
+                elif target == "idea":
+                    spec = None
+                    stub_patch = None
+                    ref_patch = None
+                    tests = None
+                elif target == "spec":
+                    if arena_result is not None and arena_result.witness_refs:
+                        tests = self._test_gen.repair(spec, snapshot, tests, arena_result)
+                    else:
+                        ref_patch = None
+                        tests = None
+
+            except FactoryError as exc:
+                return TaskBundle(
+                    task_id=task_id,
+                    idea=current_idea,
+                    spec=spec,
+                    stub_patch=stub_patch,
+                    reference_patch=ref_patch,
+                    tests=tests,
+                    gate_results=gate_results,
+                    arena_result=arena_result,
+                    attempt_history=history,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+
+    def _run_evaluations(self, bundle: TaskBundle) -> list[EvalResult]:
+        results: list[EvalResult] = []
+        for role in ("WEAK", "STRONG"):
+            try:
+                results.append(self._eval.evaluate(bundle, role=role))
+            except SandboxInfraError:
+                results.append(
+                    EvalResult(
+                        model=role,
+                        role=role,
+                        resolved=None,
+                        status="infra_failed",
+                    )
+                )
+        return results

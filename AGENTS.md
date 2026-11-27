@@ -1,5 +1,10 @@
 # AGENTS.md
 
+## Project context
+- Architecture and parallel build plan: `BUILD_PLAN.MD`
+- Infrastructure phase tracker: `phase.md`
+- Active track: Member 1 (Infrastructure: inference, sandbox, repository analysis, and orchestration across `B0`, `B1`, `B2`, `B3`, `B4`, `B10`)
+
 Repo-specific instructions override this file unless they conflict with safety. Scale rigor to task size.
 
 ## Core

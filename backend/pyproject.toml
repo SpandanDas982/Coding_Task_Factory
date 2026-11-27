@@ -5,6 +5,7 @@ description = "Coding Task Factory"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.0",
+    "openai>=1.0",
 ]
 
 [project.optional-dependencies]
