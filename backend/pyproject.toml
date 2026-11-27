@@ -1,17 +1,17 @@
 [project]
-name = "backend"
+name = "coding-task-factory"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
-authors = [
-    { name = "Spandan Das", email = "spandandas982@gmail.com" }
+description = "Coding Task Factory"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.0",
 ]
-requires-python = ">=3.13"
-dependencies = []
 
-[project.scripts]
-backend = "backend:main"
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
 
-[build-system]
-requires = ["uv_build>=0.12.24,<0.13.0"]
-build-backend = "uv_build"
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
