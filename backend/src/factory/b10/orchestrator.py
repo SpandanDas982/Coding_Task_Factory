@@ -65,6 +65,8 @@ class Orchestrator:
         gates: Any,
         eval_harness: Any,
         store: Store,
+        llm: Any | None = None,
+        sandbox: Any | None = None,
     ) -> None:
         self._config = config
         self._ingestor = ingestor
@@ -77,6 +79,8 @@ class Orchestrator:
         self._gates = gates
         self._eval = eval_harness
         self._store = store
+        self._llm = llm
+        self._sandbox = sandbox
 
     def run(self, run_id: str, workspace_root: Path) -> RunSummary:
         if not run_id or not run_id.strip():
@@ -116,6 +120,8 @@ class Orchestrator:
                 rejected=0,
                 errored=1,
                 blocked=True,
+                sandbox_ops_used=int(getattr(self._sandbox, "op_count", 0) or 0),
+                tokens_used=int(getattr(self._llm, "tokens_used", 0) or 0),
             )
             self._store.save_run(manifest, summary)
             return summary
@@ -134,7 +140,7 @@ class Orchestrator:
                 break
 
             task_id = f"task-{idx:03d}"
-            bundle = self._process_task(task_id, repo_spec, initial_idea, candidates, seen_titles)
+            bundle = self._process_task(run_id, task_id, repo_spec, initial_idea, candidates, seen_titles)
             self._store.save_task(bundle)
 
             if bundle.error is not None:
@@ -164,12 +170,15 @@ class Orchestrator:
             rejected=rejected,
             errored=errored,
             blocked=blocked,
+            sandbox_ops_used=int(getattr(self._sandbox, "op_count", 0) or 0),
+            tokens_used=int(getattr(self._llm, "tokens_used", 0) or 0),
         )
         self._store.save_run(manifest, summary)
         return summary
 
     def _process_task(
         self,
+        run_id: str,
         task_id: str,
         repo_spec: Any,
         idea: TaskIdea,
@@ -202,6 +211,7 @@ class Orchestrator:
                     tests = self._test_gen.generate(current_idea, spec, snapshot)
 
                 bundle = TaskBundle(
+                    run_id=run_id,
                     task_id=task_id,
                     idea=current_idea,
                     spec=spec,
@@ -272,6 +282,7 @@ class Orchestrator:
 
             except FactoryError as exc:
                 return TaskBundle(
+                    run_id=run_id,
                     task_id=task_id,
                     idea=current_idea,
                     spec=spec,

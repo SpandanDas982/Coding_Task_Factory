@@ -212,18 +212,32 @@ class NebiusLLMClient:
 
         self._check_budget_before_call()
         client = self._get_sdk_client()
-        kwargs: dict[str, Any] = {"model": model, "messages": messages}
+        api_messages = list(messages)
+        if schema is not None and hasattr(schema, "model_json_schema"):
+            schema_json = json.dumps(schema.model_json_schema(), separators=(",", ":"))
+            api_messages = [
+                *api_messages,
+                {
+                    "role": "system",
+                    "content": f"Return ONLY valid JSON matching this JSON Schema: {schema_json}",
+                },
+            ]
+        kwargs: dict[str, Any] = {"model": model, "messages": api_messages}
         if schema is not None:
             kwargs["response_format"] = {"type": "json_object"}
 
-        resp = self._call_with_retry(lambda: client.chat.completions.create(**kwargs))
-        choices = getattr(resp, "choices", None)
-        if not choices:
-            raise FactoryError("LLM response contained no choices")
-        message = getattr(choices[0], "message", None)
-        content = getattr(message, "content", None) if message is not None else None
-        if content is None:
-            raise FactoryError("LLM response message content is missing")
+        def _invoke() -> tuple[Any, str]:
+            response = client.chat.completions.create(**kwargs)
+            choices = getattr(response, "choices", None)
+            if not choices:
+                raise RuntimeError("LLM response contained no choices")
+            message = getattr(choices[0], "message", None)
+            text = getattr(message, "content", None) if message is not None else None
+            if not isinstance(text, str) or not text.strip():
+                raise RuntimeError("LLM response message content is missing or empty")
+            return response, text
+
+        resp, content = self._call_with_retry(_invoke)
         usage = getattr(resp, "usage", None)
         tokens_in = int(getattr(usage, "prompt_tokens", 0) or 0)
         tokens_out = int(getattr(usage, "completion_tokens", 0) or 0)

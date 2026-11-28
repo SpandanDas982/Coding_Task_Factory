@@ -258,3 +258,21 @@ def test_b10_blocking_errors_pre_loop_error_and_validation(tmp_path: Path) -> No
 
     with pytest.raises(FactoryError):
         orch.run("", tmp_path)
+
+
+def test_b10_propagates_run_id_and_usage_counters(tmp_path: Path) -> None:
+    class _FakeLLM:
+        tokens_used = 321
+
+    class _FakeSandbox:
+        op_count = 7
+
+    ok_gates = _FakeGates([([GateResult(gate="G1", verdict="pass")], None)])
+    orch, store, _, _ = _orch(ok_gates)
+    orch._llm = _FakeLLM()
+    orch._sandbox = _FakeSandbox()
+
+    summary = orch.run("run-usage", tmp_path)
+    assert summary.tokens_used == 321
+    assert summary.sandbox_ops_used == 7
+    assert store.tasks[0].run_id == "run-usage"

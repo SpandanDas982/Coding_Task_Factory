@@ -266,3 +266,11 @@ def test_b1_sdk_client_init_and_budget_caps(monkeypatch: pytest.MonkeyPatch) -> 
     with pytest.raises(BudgetExhaustedError):
         client_tok.embed("EMBED", ["hello"])
     assert sdk_tok.embed_calls == 0
+
+
+def test_b1_retries_empty_or_missing_content() -> None:
+    sdk = _FakeSDK(["", None, "recovered"])
+    client = NebiusLLMClient(_models(), max_retries=2, backoff_base_s=0.0, sdk_client=sdk)
+    res = client.complete("PROPOSER", [{"role": "user", "content": "hi"}])
+    assert res.content == "recovered"
+    assert sdk.chat_calls == 3

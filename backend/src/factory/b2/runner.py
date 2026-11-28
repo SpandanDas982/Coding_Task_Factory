@@ -182,7 +182,19 @@ class IsolatedSandboxRunner:
     ) -> None:
         self._policy = policy or SandboxPolicy()
         self._policy_identity = qualify_policy(self._policy)
-        self._backend = backend or DockerSandboxBackend()
+        self._op_count = 0
+        if backend is not None:
+            self._backend = backend
+        elif os.getenv("SANDBOX_PROVIDER", "").strip().lower() == "contree":
+            from factory.b2.contree import ConTreeSandboxBackend
+
+            self._backend = ConTreeSandboxBackend()
+        else:
+            self._backend = DockerSandboxBackend()
+
+    @property
+    def op_count(self) -> int:
+        return self._op_count
 
     def run(
         self,
@@ -195,6 +207,7 @@ class IsolatedSandboxRunner:
         if timeout_s <= 0:
             raise SandboxInfraError(f"timeout_s must be positive, got {timeout_s}")
 
+        self._op_count += 1
         policy_id = qualify_policy(self._policy)
         op_id = uuid.uuid4().hex[:12]
 

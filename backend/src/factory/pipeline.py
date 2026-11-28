@@ -1,0 +1,513 @@
+"""E2E pipeline wiring for Coding Task Factory (B0-B12)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from factory.b0.config import BudgetConfig, FactoryConfig, ModelConfig
+from factory.b0.contracts import LLMClient, SandboxRunner
+from factory.b0.errors import PathValidationError
+from factory.b0.workspace import validate_relative_path
+from factory.b0.schemas import (
+    ArenaResult,
+    Candidate,
+    EvalResult,
+    GateResult,
+    Patch,
+    RepoSpec,
+    RunSummary,
+    SandboxResult,
+    Snapshot,
+    TaskBundle,
+    TaskIdea,
+    TaskSpec,
+    TestSuite,
+)
+from factory.b1 import NebiusLLMClient
+from factory.b2 import ConTreeSandboxBackend, IsolatedSandboxRunner
+from factory.b3 import RepoIngestor
+from factory.b4 import CodeAnalyzer
+from factory.b4.analyzer import parse_coverage_json
+from factory.b5 import TaskProposer
+from factory.b6 import SpecWriter, Stubber
+from factory.b7 import SolutionGenerator
+from factory.b8 import TestGenerator
+from factory.b10 import Orchestrator
+from factory.b12 import EvalHarness
+from factory.gates import (
+    DedupeGate,
+    FailPassGate,
+    FlakinessGate,
+    GateContext,
+    GatePipeline,
+    RegressionGate,
+    SecondSolutionGate,
+    ShortcutGate,
+    SpecAlignGate,
+)
+from factory.storage import FileStore
+
+_IGNORED_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache"}
+
+
+def load_env_file(env_path: Path) -> None:
+    """Populate os.environ from a .env file without overwriting existing variables."""
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip())
+
+
+def build_factory_config(
+    repo_url: str,
+    repo_sha: str,
+    tasks: int = 1,
+    replay_mode: bool = False,
+    budgets: BudgetConfig | None = None,
+) -> FactoryConfig:
+    """Build FactoryConfig from environment variables."""
+    roles = {
+        "PROPOSER": os.getenv("MODEL_PROPOSER", ""),
+        "WRITER": os.getenv("MODEL_WRITER", ""),
+        "SOLVER_A": os.getenv("MODEL_SOLVER_A", ""),
+        "SOLVER_B": os.getenv("MODEL_SOLVER_B", ""),
+        "TEST_WRITER": os.getenv("MODEL_TEST_WRITER", ""),
+        "JUDGE": os.getenv("MODEL_JUDGE", ""),
+        "WEAK": os.getenv("MODEL_WEAK", ""),
+        "STRONG": os.getenv("MODEL_STRONG", ""),
+        "EMBED": os.getenv("MODEL_EMBED", ""),
+        "arena_generator": os.getenv("MODEL_SOLVER_B", os.getenv("MODEL_SOLVER_A", "")),
+        "arena_witness": os.getenv("MODEL_JUDGE", ""),
+        "spec_judge": os.getenv("MODEL_JUDGE", ""),
+    }
+    models = ModelConfig(
+        base_url=os.getenv("NEBIUS_BASE_URL", ""),
+        api_key_env="NEBIUS_API_KEY",
+        roles={k: v for k, v in roles.items() if v},
+    )
+    return FactoryConfig(
+        repo_url=repo_url,
+        repo_sha=repo_sha,
+        tasks=tasks,
+        replay_mode=replay_mode,
+        budgets=budgets or BudgetConfig(),
+        models=models,
+    )
+
+
+def _read_repo_files(local_path: str, *, include_tests: bool = True) -> dict[str, str]:
+    root = Path(local_path)
+    files: dict[str, str] = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        parts = rel.split("/")
+        if any(p in _IGNORED_DIRS for p in parts):
+            continue
+        if not include_tests and (parts[0] == "tests" or Path(rel).name.startswith("test_")):
+            continue
+        try:
+            files[rel] = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+    return files
+
+
+class _TrustedRepoSandbox:
+    """SandboxRunner wrapper for trusted repo baseline/coverage runs (routes protected repo files to trusted_tests)."""
+
+    def __init__(self, inner: SandboxRunner) -> None:
+        self._inner = inner
+
+    def run(
+        self,
+        image: str,
+        overlay: Patch,
+        cmd: str,
+        timeout_s: int,
+        trusted_tests: Patch | None = None,
+    ) -> SandboxResult:
+        safe_overlay: dict[str, str] = {}
+        trusted: dict[str, str] = dict(trusted_tests.files) if trusted_tests else {}
+        for path, content in overlay.files.items():
+            try:
+                validate_relative_path(path)
+                safe_overlay[path] = content
+            except PathValidationError:
+                trusted[path] = content
+        return self._inner.run(
+            image,
+            Patch(files=safe_overlay),
+            cmd,
+            timeout_s,
+            trusted_tests=Patch(files=trusted) if trusted else None,
+        )
+
+
+class _RepoOverlaySandbox:
+    """SandboxRunner wrapper that provides base non-test repo files via trusted_tests beneath untrusted overlays."""
+
+    def __init__(self, inner: SandboxRunner) -> None:
+        self._inner = inner
+        self.base_files: dict[str, str] = {}
+
+    def run(
+        self,
+        image: str,
+        overlay: Patch,
+        cmd: str,
+        timeout_s: int,
+        trusted_tests: Patch | None = None,
+    ) -> SandboxResult:
+        # GateContext/run_sandbox_tests already validated tests and merged them into overlay;
+        # route tests/ paths to trusted_tests while keeping source paths in overlay for B2 validation.
+        source_overlay: dict[str, str] = {}
+        trusted = {k: v for k, v in self.base_files.items() if k not in overlay.files}
+        for path, content in overlay.files.items():
+            norm = path.replace("\\", "/")
+            if norm.startswith("tests/") or norm.split("/")[-1].startswith("test_"):
+                trusted[path] = content
+            else:
+                source_overlay[path] = content
+        if trusted_tests is not None:
+            trusted.update(trusted_tests.files)
+        return self._inner.run(
+            image,
+            Patch(files=source_overlay),
+            cmd,
+            timeout_s,
+            trusted_tests=Patch(files=trusted) if trusted else None,
+        )
+
+
+class _IngestorAdapter:
+    def __init__(self, ingestor: RepoIngestor, image_tag: str, test_cmd: str, provider: str) -> None:
+        self._ingestor = ingestor
+        self._image_tag = image_tag
+        self._test_cmd = test_cmd
+        self._provider = provider
+
+    def ingest(self, url: str, sha: str, workspace_root: Path) -> RepoSpec:
+        return self._ingestor.ingest(
+            url,
+            sha,
+            workspace_root=workspace_root,
+            image_tag=self._image_tag,
+            test_cmd=self._test_cmd,
+            runtime_provider=self._provider,
+        )
+
+
+class _AnalyzerAdapter:
+    def __init__(self, analyzer: CodeAnalyzer, sandbox: SandboxRunner) -> None:
+        self._analyzer = analyzer
+        self._sandbox = sandbox
+
+    def rank_candidates(self, repo_spec: RepoSpec) -> list[Candidate]:
+        repo_files = _read_repo_files(repo_spec.local_path, include_tests=True)
+        base_cmd = repo_spec.test_cmd.replace("--junitxml=/tmp/out/junit.xml", "").strip()
+        cmd = (
+            f"COVERAGE_FILE=/tmp/.coverage {base_cmd} --cov=src --cov-context=test "
+            f">/tmp/pytest_cov.log 2>&1 && "
+            f"COVERAGE_FILE=/tmp/.coverage coverage json -o /tmp/cov.json --show-contexts >/dev/null 2>&1 && "
+            f"python3 -c \"import json; d=json.load(open('/tmp/cov.json')); "
+            f"print(json.dumps({{'files':{{k:{{'contexts':{{ln:ns for ln,ns in v.get('contexts',{{}}).items() if ns and ns!=['']}}}} "
+            f"for k,v in d.get('files',{{}}).items()}}}}, separators=(',', ':')))\""
+        )
+        res = self._sandbox.run(repo_spec.image_tag, Patch(files=repo_files), cmd, 120)
+        json_line = next(
+            (ln for ln in reversed(res.stdout_tail.splitlines()) if ln.strip().startswith("{")),
+            "",
+        )
+        cov_map = parse_coverage_json(json_line) if res.exit_code == 0 and json_line else {}
+        return self._analyzer.rank_candidates(repo_spec, coverage=cov_map, task_type="A")
+
+
+class _ProposerAdapter:
+    def __init__(self, proposer: TaskProposer, task_type: str = "A") -> None:
+        self._proposer = proposer
+        self._task_type = task_type
+
+    def propose(self, repo_spec: RepoSpec, candidates: list[Candidate], count: int) -> list[TaskIdea]:
+        return self._proposer.propose(candidates, self._task_type, count)
+
+
+class _WriterAdapter:
+    def __init__(self, writer: SpecWriter) -> None:
+        self._writer = writer
+
+    def write_spec(self, idea: TaskIdea, repo_spec: RepoSpec) -> TaskSpec:
+        snippets: list[str] = []
+        if repo_spec.local_path:
+            for rel in idea.target_files:
+                p = Path(repo_spec.local_path) / rel
+                if p.is_file():
+                    snippets.append(f"--- {rel} ---\n{p.read_text(encoding='utf-8')[:2000]}")
+        context_note = "\n".join(snippets)
+        return self._writer.write(
+            idea,
+            repo_spec,
+            feedback=(
+                f"allowed_paths MUST only contain source files from target_files ({idea.target_files}). "
+                "Never include tests/ or pyproject.toml in allowed_paths or interface. "
+                "Preserve the exact existing function/class signatures and return types:\n"
+                f"{context_note}"
+            ),
+        )
+
+
+class _StubberAdapter:
+    def __init__(self, stubber: Stubber, overlay_sandbox: _RepoOverlaySandbox) -> None:
+        self._stubber = stubber
+        self._overlay_sandbox = overlay_sandbox
+        self.last_snapshot: Snapshot | None = None
+        self.last_source_files: dict[str, str] = {}
+
+    def build_stub_and_snapshot(self, spec: TaskSpec, repo_spec: RepoSpec) -> tuple[Patch, Snapshot]:
+        source_files = _read_repo_files(repo_spec.local_path, include_tests=False)
+        self.last_source_files = source_files
+        all_files = sorted(_read_repo_files(repo_spec.local_path, include_tests=True).keys())
+        hidden_paths = {p for p in all_files if p.startswith("tests/") or Path(p).name.startswith("test_")}
+        self._overlay_sandbox.base_files = source_files
+
+        stub_patch = self._stubber.make_stub_patch(spec, source_files, allow_append_new_symbol=True)
+        snapshot = self._stubber.make_snapshot(
+            snapshot_id=f"snap-{repo_spec.sha[:8]}",
+            repo=repo_spec,
+            all_files=all_files,
+            hidden_paths=hidden_paths,
+            stub_patch=stub_patch,
+        )
+        self.last_snapshot = snapshot
+        return stub_patch, snapshot
+
+
+class _SolverAdapter:
+    def __init__(self, solver: SolutionGenerator, stubber_adapter: _StubberAdapter) -> None:
+        self._solver = solver
+        self._stubber = stubber_adapter
+
+    def generate(
+        self,
+        idea: TaskIdea,
+        spec: TaskSpec,
+        snapshot: Snapshot,
+        role: str = "SOLVER_A",
+    ) -> Patch:
+        if idea.task_type == "A" and role == "SOLVER_A" and self._stubber.last_source_files:
+            return self._solver.extract_type_a_reference(spec, self._stubber.last_source_files)
+        return self._solver.generate(idea, spec, snapshot, role=role)
+
+
+class _TestGenAdapter:
+    def __init__(self, test_gen: TestGenerator) -> None:
+        self._test_gen = test_gen
+
+    def generate(self, idea: TaskIdea, spec: TaskSpec, snapshot: Snapshot) -> TestSuite:
+        suite = self._test_gen.generate(
+            idea,
+            spec,
+            snapshot,
+            feedback=(
+                "TestSuite.files MUST only contain pytest test files under 'tests/' "
+                "(for example 'tests/test_generated.py'). Never include source files under 'src/'. "
+                "Every test file MUST be valid standalone Python with all required imports "
+                "(e.g., `import pytest` and `from taskcalc.calculator import ...`, NOT `from src...` "
+                "because `src` is on PYTHONPATH). Use `pytest.approx` for float comparisons and "
+                "use simple exact inputs (e.g., [2, 4, 4, 4, 5, 5, 7, 9] where stddev=2.0) instead of "
+                "hand-computed decimal approximations."
+            ),
+        )
+        return self._normalize_test_ids(suite)
+
+    @staticmethod
+    def _normalize_test_ids(suite: TestSuite) -> TestSuite:
+        if not suite.files:
+            return suite
+        first_file = sorted(suite.files.keys())[0].replace("\\", "/")
+        module_prefix = first_file[:-3].replace("/", ".") if first_file.endswith(".py") else first_file.replace("/", ".")
+        normalized_ids = [
+            tid if "::" in tid else f"{module_prefix}::{tid}"
+            for tid in suite.test_ids
+        ]
+        normalized_map = {
+            req: [tid if "::" in tid else f"{module_prefix}::{tid}" for tid in tids]
+            for req, tids in suite.requirement_map.items()
+        }
+        return suite.model_copy(update={"test_ids": normalized_ids, "requirement_map": normalized_map})
+
+    def repair(
+        self,
+        spec: TaskSpec,
+        snapshot: Snapshot,
+        suite: TestSuite,
+        arena_result: ArenaResult,
+    ) -> TestSuite:
+        if not arena_result.witness_refs:
+            return suite
+        repaired, _ = self._test_gen.repair(spec, suite, arena_result.witness_refs[0])
+        return repaired
+
+
+class _GatesAdapter:
+    def __init__(
+        self,
+        pipeline: GatePipeline,
+        sandbox: SandboxRunner,
+        llm: LLMClient,
+        image: str,
+        test_cmd: str,
+        solver: SolutionGenerator | None = None,
+        stubber: _StubberAdapter | None = None,
+        timeout_s: int = 60,
+    ) -> None:
+        self._pipeline = pipeline
+        self._sandbox = sandbox
+        self._llm = llm
+        self._image = image
+        self._test_cmd = test_cmd
+        self._solver = solver
+        self._stubber = stubber
+        self._timeout_s = timeout_s
+
+    def verify(self, bundle: TaskBundle) -> tuple[list[GateResult], ArenaResult | None]:
+        active_bundle = bundle
+        if (
+            active_bundle.second_patch is None
+            and self._solver is not None
+            and self._stubber is not None
+            and self._stubber.last_snapshot is not None
+            and active_bundle.spec is not None
+        ):
+            stub_text = "\n".join(
+                f"--- {p} ---\n{c}" for p, c in (active_bundle.stub_patch.files if active_bundle.stub_patch else {}).items()
+            )
+            second_patch = self._solver.generate(
+                active_bundle.idea,
+                active_bundle.spec,
+                self._stubber.last_snapshot,
+                role="SOLVER_B",
+                feedback=(
+                    "Return the COMPLETE file preserving all existing imports, classes, and other functions "
+                    "(such as SummaryStats, normalize_series, evaluate_rpn) while implementing the stubbed symbol:\n"
+                    f"{stub_text}"
+                ),
+            )
+            active_bundle = active_bundle.model_copy(update={"second_patch": second_patch})
+
+        ctx = GateContext(
+            bundle=active_bundle.model_copy(update={"gate_results": []}),
+            sandbox=self._sandbox,
+            llm=self._llm,
+            image=self._image,
+            timeout_s=self._timeout_s,
+            test_cmd=self._test_cmd,
+        )
+        results = self._pipeline.run(ctx)
+        return results, ctx.bundle.arena_result
+
+
+class _EvalAdapter:
+    def __init__(
+        self,
+        harness: EvalHarness,
+        stubber_adapter: _StubberAdapter,
+        image: str,
+        test_cmd: str,
+        models: ModelConfig,
+    ) -> None:
+        self._harness = harness
+        self._stubber = stubber_adapter
+        self._image = image
+        self._test_cmd = test_cmd
+        self._models = models
+
+    def evaluate(self, bundle: TaskBundle, role: str) -> EvalResult:
+        if self._stubber.last_snapshot is None:
+            raise RuntimeError("Snapshot not available for evaluation")
+        return self._harness.evaluate(
+            bundle,
+            self._stubber.last_snapshot,
+            role=role,
+            image=self._image,
+            test_cmd=self._test_cmd,
+            model_name=self._models.roles.get(role, role),
+        )
+
+
+def run_pipeline(
+    repo_url: str,
+    repo_sha: str,
+    run_id: str,
+    workspace_root: Path,
+    artifacts_dir: Path,
+    *,
+    tasks: int = 1,
+    image_tag: str | None = None,
+    test_cmd: str = "PYTHONPATH=src pytest -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml",
+    replay_mode: bool = False,
+) -> RunSummary:
+    """Wire all blocks B1-B12 and execute an E2E Coding Task Factory run."""
+    resolved_image = image_tag or os.getenv("CONTREE_IMAGE", "ctf-alpine320-pytest:latest")
+    config = build_factory_config(repo_url, repo_sha, tasks=tasks, replay_mode=replay_mode)
+    journal_path = artifacts_dir / "runs" / run_id / "llm.jsonl"
+    llm = NebiusLLMClient(
+        model_config=config.models,
+        budget_config=config.budgets,
+        journal_path=journal_path,
+        replay_mode=replay_mode,
+    )
+
+    provider = os.getenv("SANDBOX_PROVIDER", "contree").strip().lower()
+    backend = ConTreeSandboxBackend() if provider == "contree" else None
+    raw_sandbox = IsolatedSandboxRunner(backend=backend)
+    trusted_sandbox = _TrustedRepoSandbox(raw_sandbox)
+    overlay_sandbox = _RepoOverlaySandbox(raw_sandbox)
+
+    stubber_adapter = _StubberAdapter(Stubber(), overlay_sandbox)
+    gate_pipeline = GatePipeline(
+        [
+            FailPassGate(),
+            RegressionGate(),
+            FlakinessGate(),
+            ShortcutGate(),
+            DedupeGate(),
+            SpecAlignGate(),
+            SecondSolutionGate(),
+        ]
+    )
+
+    solver_gen = SolutionGenerator(llm)
+    orchestrator = Orchestrator(
+        config=config,
+        ingestor=_IngestorAdapter(RepoIngestor(trusted_sandbox), resolved_image, test_cmd, provider),
+        analyzer=_AnalyzerAdapter(CodeAnalyzer(trusted_sandbox), trusted_sandbox),
+        proposer=_ProposerAdapter(TaskProposer(llm), task_type="A"),
+        writer=_WriterAdapter(SpecWriter(llm)),
+        stubber=stubber_adapter,
+        solver=_SolverAdapter(solver_gen, stubber_adapter),
+        test_gen=_TestGenAdapter(TestGenerator(llm)),
+        gates=_GatesAdapter(
+            gate_pipeline,
+            overlay_sandbox,
+            llm,
+            resolved_image,
+            test_cmd,
+            solver=solver_gen,
+            stubber=stubber_adapter,
+        ),
+        eval_harness=_EvalAdapter(
+            EvalHarness(llm, overlay_sandbox), stubber_adapter, resolved_image, test_cmd, config.models
+        ),
+        store=FileStore(artifacts_dir),
+        llm=llm,
+        sandbox=raw_sandbox,
+    )
+    return orchestrator.run(run_id, workspace_root)

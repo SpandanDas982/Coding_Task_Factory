@@ -166,6 +166,7 @@ class TaskBundle(BaseModel):
     """Complete persisted bundle for a single task."""
 
     schema_version: str = "3.0"
+    run_id: str = "default"
     task_id: str
     idea: TaskIdea
     spec: TaskSpec | None = None
