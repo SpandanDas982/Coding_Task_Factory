@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: coding-task-factory
+Version: 0.1.0
+Summary: Coding Task Factory
+Requires-Python: >=3.12
+Requires-Dist: pydantic>=2.0
+Requires-Dist: openai>=1.0
+Requires-Dist: fastapi>=0.115
+Requires-Dist: contree-sdk>=0.1.0
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+Requires-Dist: httpx>=0.27; extra == "dev"

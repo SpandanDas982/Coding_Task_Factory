@@ -86,9 +86,10 @@ class FileStore:
         _ensure_safe_dir(task_dir, self.root)
         return task_dir
 
-    def save_task(self, bundle: TaskBundle, run_id: str = "default") -> None:
-        run_dir = self._run_dir(run_id)
-        task_dir = self._task_dir(run_id, bundle.task_id)
+    def save_task(self, bundle: TaskBundle, run_id: str | None = None) -> None:
+        effective_run_id = run_id if run_id is not None else (bundle.run_id or "default")
+        run_dir = self._run_dir(effective_run_id)
+        task_dir = self._task_dir(effective_run_id, bundle.task_id)
 
         # Validate all patch paths before mutating disk
         _validate_patch_paths_for_dir(task_dir / "stub_files", bundle.stub_patch)

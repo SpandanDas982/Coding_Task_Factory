@@ -35,6 +35,10 @@ def _seed_store(tmp_path: Path) -> FileStore:
 def test_list_runs_and_get_run(tmp_path: Path) -> None:
     client = TestClient(create_app(_seed_store(tmp_path)))
 
+    res_dash = client.get("/")
+    assert res_dash.status_code == 200
+    assert "Coding Task Factory" in res_dash.text
+
     res = client.get("/runs")
     assert res.status_code == 200
     assert res.json() == {"runs": ["run-1", "run-2"]}
@@ -63,9 +67,10 @@ def test_list_tasks_and_get_task_redacts_hidden_by_default(tmp_path: Path) -> No
 
     res_full = client.get("/runs/run-1/tasks/task-1?include_hidden=true")
     assert res_full.status_code == 200
-    assert res_full.json()["hidden_redacted"] is False
-    assert res_full.json()["task"]["tests"] is not None
-    assert res_full.json()["task"]["reference_patch"] is not None
+    assert res_full.json()["hidden_redacted"] is True
+    assert res_full.json()["task"]["tests"] is None
+    assert res_full.json()["task"]["reference_patch"] is None
+    assert res_full.json()["task"]["second_patch"] is None
 
 
 def test_diff_runs_and_error_codes(tmp_path: Path) -> None:

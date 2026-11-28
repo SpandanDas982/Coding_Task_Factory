@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from factory.b0.config import BudgetConfig, FactoryConfig, ModelConfig
 from factory.b0.contracts import LLMClient, SandboxRunner
@@ -24,6 +24,7 @@ from factory.b0.schemas import (
     TaskIdea,
     TaskSpec,
     TestSuite,
+    Witness,
 )
 from factory.b1 import NebiusLLMClient
 from factory.b2 import ConTreeSandboxBackend, IsolatedSandboxRunner
@@ -67,6 +68,7 @@ def load_env_file(env_path: Path) -> None:
 def build_factory_config(
     repo_url: str,
     repo_sha: str,
+    task_type: Literal["A", "B"] = "B",
     tasks: int = 1,
     replay_mode: bool = False,
     budgets: BudgetConfig | None = None,
@@ -94,6 +96,7 @@ def build_factory_config(
     return FactoryConfig(
         repo_url=repo_url,
         repo_sha=repo_sha,
+        task_type=task_type,
         tasks=tasks,
         replay_mode=replay_mode,
         budgets=budgets or BudgetConfig(),
@@ -206,9 +209,10 @@ class _IngestorAdapter:
 
 
 class _AnalyzerAdapter:
-    def __init__(self, analyzer: CodeAnalyzer, sandbox: SandboxRunner) -> None:
+    def __init__(self, analyzer: CodeAnalyzer, sandbox: SandboxRunner, task_type: Literal["A", "B"] = "B") -> None:
         self._analyzer = analyzer
         self._sandbox = sandbox
+        self._task_type = task_type
 
     def rank_candidates(self, repo_spec: RepoSpec) -> list[Candidate]:
         repo_files = _read_repo_files(repo_spec.local_path, include_tests=True)
@@ -227,11 +231,11 @@ class _AnalyzerAdapter:
             "",
         )
         cov_map = parse_coverage_json(json_line) if res.exit_code == 0 and json_line else {}
-        return self._analyzer.rank_candidates(repo_spec, coverage=cov_map, task_type="A")
+        return self._analyzer.rank_candidates(repo_spec, coverage=cov_map, task_type=self._task_type)
 
 
 class _ProposerAdapter:
-    def __init__(self, proposer: TaskProposer, task_type: str = "A") -> None:
+    def __init__(self, proposer: TaskProposer, task_type: Literal["A", "B"] = "B") -> None:
         self._proposer = proposer
         self._task_type = task_type
 
@@ -264,9 +268,15 @@ class _WriterAdapter:
 
 
 class _StubberAdapter:
-    def __init__(self, stubber: Stubber, overlay_sandbox: _RepoOverlaySandbox) -> None:
+    def __init__(
+        self,
+        stubber: Stubber,
+        overlay_sandbox: _RepoOverlaySandbox,
+        task_type: Literal["A", "B"] = "B",
+    ) -> None:
         self._stubber = stubber
         self._overlay_sandbox = overlay_sandbox
+        self._task_type = task_type
         self.last_snapshot: Snapshot | None = None
         self.last_source_files: dict[str, str] = {}
 
@@ -275,9 +285,15 @@ class _StubberAdapter:
         self.last_source_files = source_files
         all_files = sorted(_read_repo_files(repo_spec.local_path, include_tests=True).keys())
         hidden_paths = {p for p in all_files if p.startswith("tests/") or Path(p).name.startswith("test_")}
+        if self._task_type == "A":
+            hidden_paths.update(spec.allowed_paths)
         self._overlay_sandbox.base_files = source_files
 
-        stub_patch = self._stubber.make_stub_patch(spec, source_files, allow_append_new_symbol=True)
+        stub_patch = self._stubber.make_stub_patch(
+            spec,
+            source_files,
+            allow_append_new_symbol=(self._task_type == "B"),
+        )
         snapshot = self._stubber.make_snapshot(
             snapshot_id=f"snap-{repo_spec.sha[:8]}",
             repo=repo_spec,
@@ -319,10 +335,8 @@ class _TestGenAdapter:
                 "TestSuite.files MUST only contain pytest test files under 'tests/' "
                 "(for example 'tests/test_generated.py'). Never include source files under 'src/'. "
                 "Every test file MUST be valid standalone Python with all required imports "
-                "(e.g., `import pytest` and `from taskcalc.calculator import ...`, NOT `from src...` "
-                "because `src` is on PYTHONPATH). Use `pytest.approx` for float comparisons and "
-                "use simple exact inputs (e.g., [2, 4, 4, 4, 5, 5, 7, 9] where stddev=2.0) instead of "
-                "hand-computed decimal approximations."
+                "(e.g., `import pytest` and importing the target symbol from the package under `src`). "
+                "Use `pytest.approx` for float comparisons."
             ),
         )
         return self._normalize_test_ids(suite)
@@ -350,10 +364,22 @@ class _TestGenAdapter:
         suite: TestSuite,
         arena_result: ArenaResult,
     ) -> TestSuite:
-        if not arena_result.witness_refs:
+        if not arena_result.witnesses and not arena_result.witness_refs:
             return suite
-        repaired, _ = self._test_gen.repair(spec, suite, arena_result.witness_refs[0])
-        return repaired
+        if arena_result.witnesses:
+            witness = arena_result.witnesses[0]
+        else:
+            req_id = spec.requirements[0].id if spec.requirements else "R1"
+            witness = Witness(
+                requirement_id=req_id,
+                input=None,
+                expected=None,
+                observed=None,
+                alternative_hash=arena_result.witness_refs[0],
+                qualification_status="qualified",
+            )
+        repaired, _ = self._test_gen.repair(spec, suite, witness)
+        return self._normalize_test_ids(repaired)
 
 
 class _GatesAdapter:
@@ -376,9 +402,11 @@ class _GatesAdapter:
         self._solver = solver
         self._stubber = stubber
         self._timeout_s = timeout_s
+        self.last_second_patch: Patch | None = None
 
     def verify(self, bundle: TaskBundle) -> tuple[list[GateResult], ArenaResult | None]:
         active_bundle = bundle
+        self.last_second_patch = bundle.second_patch
         if (
             active_bundle.second_patch is None
             and self._solver is not None
@@ -389,17 +417,19 @@ class _GatesAdapter:
             stub_text = "\n".join(
                 f"--- {p} ---\n{c}" for p, c in (active_bundle.stub_patch.files if active_bundle.stub_patch else {}).items()
             )
+            symbols = ", ".join(s.name for s in active_bundle.spec.interface) or "the target symbol"
             second_patch = self._solver.generate(
                 active_bundle.idea,
                 active_bundle.spec,
                 self._stubber.last_snapshot,
                 role="SOLVER_B",
                 feedback=(
-                    "Return the COMPLETE file preserving all existing imports, classes, and other functions "
-                    "(such as SummaryStats, normalize_series, evaluate_rpn) while implementing the stubbed symbol:\n"
+                    f"Return the COMPLETE file preserving all existing imports, classes, and other functions "
+                    f"while implementing {symbols}:\n"
                     f"{stub_text}"
                 ),
             )
+            self.last_second_patch = second_patch
             active_bundle = active_bundle.model_copy(update={"second_patch": second_patch})
 
         ctx = GateContext(
@@ -409,6 +439,7 @@ class _GatesAdapter:
             image=self._image,
             timeout_s=self._timeout_s,
             test_cmd=self._test_cmd,
+            attempt_number=len(active_bundle.attempt_history) + 1,
         )
         results = self._pipeline.run(ctx)
         return results, ctx.bundle.arena_result
@@ -449,16 +480,29 @@ def run_pipeline(
     workspace_root: Path,
     artifacts_dir: Path,
     *,
+    task_type: Literal["A", "B"] = "B",
     tasks: int = 1,
     image_tag: str | None = None,
     test_cmd: str = "PYTHONPATH=src pytest -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml",
     replay_mode: bool = False,
+    source_run_id: str | None = None,
+    budgets: BudgetConfig | None = None,
+    llm_override: LLMClient | None = None,
+    sandbox_override: SandboxRunner | None = None,
 ) -> RunSummary:
     """Wire all blocks B1-B12 and execute an E2E Coding Task Factory run."""
     resolved_image = image_tag or os.getenv("CONTREE_IMAGE", "ctf-alpine320-pytest:latest")
-    config = build_factory_config(repo_url, repo_sha, tasks=tasks, replay_mode=replay_mode)
-    journal_path = artifacts_dir / "runs" / run_id / "llm.jsonl"
-    llm = NebiusLLMClient(
+    config = build_factory_config(
+        repo_url,
+        repo_sha,
+        task_type=task_type,
+        tasks=tasks,
+        replay_mode=replay_mode,
+        budgets=budgets,
+    )
+    journal_run_id = (source_run_id or run_id) if replay_mode else run_id
+    journal_path = artifacts_dir / "runs" / journal_run_id / "llm.jsonl"
+    llm = llm_override or NebiusLLMClient(
         model_config=config.models,
         budget_config=config.budgets,
         journal_path=journal_path,
@@ -466,12 +510,18 @@ def run_pipeline(
     )
 
     provider = os.getenv("SANDBOX_PROVIDER", "contree").strip().lower()
-    backend = ConTreeSandboxBackend() if provider == "contree" else None
-    raw_sandbox = IsolatedSandboxRunner(backend=backend)
+    if sandbox_override is not None:
+        raw_sandbox = sandbox_override
+    else:
+        backend = ConTreeSandboxBackend() if provider == "contree" else None
+        raw_sandbox = IsolatedSandboxRunner(
+            backend=backend,
+            max_ops=config.budgets.max_sandbox_ops,
+        )
     trusted_sandbox = _TrustedRepoSandbox(raw_sandbox)
     overlay_sandbox = _RepoOverlaySandbox(raw_sandbox)
 
-    stubber_adapter = _StubberAdapter(Stubber(), overlay_sandbox)
+    stubber_adapter = _StubberAdapter(Stubber(), overlay_sandbox, task_type=config.task_type)
     gate_pipeline = GatePipeline(
         [
             FailPassGate(),
@@ -488,8 +538,8 @@ def run_pipeline(
     orchestrator = Orchestrator(
         config=config,
         ingestor=_IngestorAdapter(RepoIngestor(trusted_sandbox), resolved_image, test_cmd, provider),
-        analyzer=_AnalyzerAdapter(CodeAnalyzer(trusted_sandbox), trusted_sandbox),
-        proposer=_ProposerAdapter(TaskProposer(llm), task_type="A"),
+        analyzer=_AnalyzerAdapter(CodeAnalyzer(trusted_sandbox), trusted_sandbox, task_type=config.task_type),
+        proposer=_ProposerAdapter(TaskProposer(llm), task_type=config.task_type),
         writer=_WriterAdapter(SpecWriter(llm)),
         stubber=stubber_adapter,
         solver=_SolverAdapter(solver_gen, stubber_adapter),

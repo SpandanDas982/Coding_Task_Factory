@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from factory.b0.errors import PathValidationError
 from factory.storage.store import FileStore
@@ -32,6 +33,11 @@ def create_app(store: FileStore | None = None) -> FastAPI:
     @app.exception_handler(FileNotFoundError)
     async def _handle_not_found(_req: Request, _exc: FileNotFoundError) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": "Requested resource not found."})
+
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard() -> HTMLResponse:
+        html_path = Path(__file__).with_name("dashboard.html")
+        return HTMLResponse(html_path.read_text(encoding="utf-8"))
 
     @app.get("/runs")
     def list_runs() -> dict[str, list[str]]:
@@ -76,14 +82,12 @@ def create_app(store: FileStore | None = None) -> FastAPI:
     def get_task(
         run_id: str,
         task_id: str,
-        include_hidden: bool = Query(default=False),
     ) -> dict[str, Any]:
         bundle = active_store.load_task(run_id, task_id)
         data = bundle.model_dump(mode="json")
-        if not include_hidden:
-            data["tests"] = None
-            data["reference_patch"] = None
-            data["second_patch"] = None
+        data["tests"] = None
+        data["reference_patch"] = None
+        data["second_patch"] = None
 
         passport_path = active_store._task_dir(run_id, task_id) / "passport.json"
         verification = active_store.verify_passport(str(passport_path))
@@ -93,7 +97,7 @@ def create_app(store: FileStore | None = None) -> FastAPI:
         return {
             "task": data,
             "passport_verification": ver_dict,
-            "hidden_redacted": not include_hidden,
+            "hidden_redacted": True,
         }
 
     @app.get("/runs/{run_a}/diff/{run_b}")

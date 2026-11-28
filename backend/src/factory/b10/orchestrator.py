@@ -34,17 +34,53 @@ _BLOCKING_ERRORS = (
 )
 
 
+_REQUIRED_GATES = ("G1", "G2", "G3", "G4", "G5", "G6", "G7")
+
+
+def _all_gates_accepted(task_type: str, gate_results: list[GateResult]) -> bool:
+    """Return True only when the full G1-G7 verdict set passes (G2 skip allowed for Type A)."""
+    if not gate_results:
+        return False
+    if any(g.verdict in ("fail", "error") for g in gate_results):
+        return False
+    by_gate = {g.gate: g.verdict for g in gate_results}
+    for gate in _REQUIRED_GATES:
+        verdict = by_gate.get(gate)
+        if verdict is None:
+            return False
+        if verdict == "skip" and not (gate == "G2" and task_type == "A"):
+            return False
+        if verdict not in ("pass", "skip"):
+            return False
+    return True
+
+
 def route_retry_target(gate_results: list[GateResult]) -> RetryTarget:
     """Route a failed validation outcome to its permitted retry stage or 'reject'."""
     failed = [g for g in gate_results if g.verdict == "fail"]
     if not failed:
         return "reject"
     codes = {g.reason_code.upper() for g in failed if g.reason_code}
-    if "DUPLICATE" in codes or "DEDUPE_FAIL" in codes:
+    if any(c in codes for c in ("DUPLICATE", "DEDUPE_FAIL", "G5_DUPLICATE_SPEC")):
         return "candidate"
-    if "AMBIGUOUS_SPEC" in codes:
+    if any(
+        c in codes
+        for c in ("AMBIGUOUS_SPEC", "G6_UNSUPPORTED_ASSERTION", "G7_SECOND_SOLUTION_FAILED")
+    ):
         return "idea"
-    if any(c in codes for c in ("ARENA_SURVIVED", "WEAK_TESTS", "ARTIFACT_FAIL")):
+    if any(
+        c in codes
+        for c in (
+            "ARENA_SURVIVED",
+            "G4_SURVIVING_ALTERNATIVE",
+            "WEAK_TESTS",
+            "ARTIFACT_FAIL",
+            "G1_STUB_DID_NOT_FAIL_BEHAVIORALLY",
+            "G1_REFERENCE_FAILED",
+            "G2_REGRESSION_FAILED",
+            "G3_NONDETERMINISTIC",
+        )
+    ):
         return "spec"
     return "reject"
 
@@ -132,7 +168,30 @@ class Orchestrator:
         rejected = 0
         errored = 0
         blocked = False
+        run_errors: list[str] = []
         seen_titles = {idea.title for idea in sliced_ideas}
+
+        manifest = RunManifest(
+            run_id=run_id,
+            repo_sha=repo_spec.sha,
+            provider_identity=repo_spec.runtime_provider,
+            runtime_identity=repo_spec.immutable_runtime_id,
+            dependency_hash=repo_spec.dependency_hash,
+        )
+        # Persist manifest before tasks so TaskPassports capture repo_sha and runtime_identity.
+        self._store.save_run(
+            manifest,
+            RunSummary(
+                run_id=run_id,
+                proposed=proposed,
+                accepted=0,
+                rejected=0,
+                errored=0,
+                blocked=False,
+                sandbox_ops_used=int(getattr(self._sandbox, "op_count", 0) or 0),
+                tokens_used=int(getattr(self._llm, "tokens_used", 0) or 0),
+            ),
+        )
 
         for idx, initial_idea in enumerate(sliced_ideas, start=1):
             if time.monotonic() > deadline:
@@ -145,24 +204,23 @@ class Orchestrator:
 
             if bundle.error is not None:
                 errored += 1
+                run_errors.append(f"{task_id}: {bundle.error}")
                 if any(cls.__name__ in bundle.error for cls in _BLOCKING_ERRORS):
                     blocked = True
                     break
-            elif (
-                any(g.verdict == "pass" for g in bundle.gate_results)
-                and not any(g.verdict in ("fail", "error") for g in bundle.gate_results)
-            ):
+            elif _all_gates_accepted(bundle.idea.task_type, bundle.gate_results):
                 accepted += 1
             else:
                 rejected += 1
 
-        manifest = RunManifest(
-            run_id=run_id,
-            repo_sha=repo_spec.sha,
-            provider_identity=repo_spec.runtime_provider,
-            runtime_identity=repo_spec.immutable_runtime_id,
-            dependency_hash=repo_spec.dependency_hash,
-        )
+        if self._config.replay_mode and not blocked and hasattr(self._llm, "assert_fully_consumed"):
+            try:
+                self._llm.assert_fully_consumed()
+            except ReplayMismatchError as exc:
+                blocked = True
+                errored += 1
+                run_errors.append(f"{type(exc).__name__}: {exc}")
+
         summary = RunSummary(
             run_id=run_id,
             proposed=proposed,
@@ -172,6 +230,7 @@ class Orchestrator:
             blocked=blocked,
             sandbox_ops_used=int(getattr(self._sandbox, "op_count", 0) or 0),
             tokens_used=int(getattr(self._llm, "tokens_used", 0) or 0),
+            errors=run_errors,
         )
         self._store.save_run(manifest, summary)
         return summary
@@ -191,6 +250,7 @@ class Orchestrator:
         spec = None
         stub_patch = None
         ref_patch = None
+        second_patch = None
         tests = None
         gate_results: list[GateResult] = []
         arena_result = None
@@ -217,31 +277,54 @@ class Orchestrator:
                     spec=spec,
                     stub_patch=stub_patch,
                     reference_patch=ref_patch,
+                    second_patch=second_patch,
                     tests=tests,
                     attempt_history=history,
                 )
                 gate_results, arena_result = self._gates.verify(bundle)
+                gates_second = getattr(self._gates, "last_second_patch", None)
+                if gates_second is not None and bundle.second_patch is None:
+                    second_patch = gates_second
+                    bundle = bundle.model_copy(update={"second_patch": second_patch})
+
                 if any(g.verdict == "error" for g in gate_results):
                     return bundle.model_copy(
                         update={
                             "gate_results": gate_results,
                             "arena_result": arena_result,
+                            "attempt_history": history,
                             "error": "Gate infrastructure error",
                         }
                     )
 
-                if not any(g.verdict == "fail" for g in gate_results):
+                if _all_gates_accepted(bundle.idea.task_type, gate_results):
                     eval_results = self._run_evaluations(bundle)
                     return bundle.model_copy(
                         update={
                             "gate_results": gate_results,
                             "arena_result": arena_result,
                             "eval_results": eval_results,
+                            "attempt_history": history,
+                        }
+                    )
+
+                if not any(g.verdict == "fail" for g in gate_results):
+                    return bundle.model_copy(
+                        update={
+                            "gate_results": gate_results,
+                            "arena_result": arena_result,
+                            "attempt_history": history,
                         }
                     )
 
                 target = route_retry_target(gate_results)
-                history.append({"attempt": attempt, "target": target})
+                history.append(
+                    {
+                        "attempt": attempt,
+                        "target": target,
+                        "gates": [g.model_dump(mode="json") for g in gate_results],
+                    }
+                )
                 if target == "reject" or attempt > max_retries:
                     return bundle.model_copy(
                         update={
@@ -267,17 +350,20 @@ class Orchestrator:
                     spec = None
                     stub_patch = None
                     ref_patch = None
+                    second_patch = None
                     tests = None
                 elif target == "idea":
                     spec = None
                     stub_patch = None
                     ref_patch = None
+                    second_patch = None
                     tests = None
                 elif target == "spec":
                     if arena_result is not None and arena_result.witness_refs:
                         tests = self._test_gen.repair(spec, snapshot, tests, arena_result)
                     else:
                         ref_patch = None
+                        second_patch = None
                         tests = None
 
             except FactoryError as exc:

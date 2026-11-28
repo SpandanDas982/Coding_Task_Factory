@@ -64,6 +64,7 @@ def evaluate_arena(
                 ArenaResult(
                     outcomes=outcomes,
                     witness_refs=witness_refs,
+                    witnesses=surviving_witnesses,
                     repair_attempt=max(0, repair_attempt),
                 ),
                 surviving_witnesses,
@@ -83,6 +84,7 @@ def evaluate_arena(
         ArenaResult(
             outcomes=outcomes,
             witness_refs=witness_refs,
+            witnesses=surviving_witnesses,
             repair_attempt=max(0, repair_attempt),
         ),
         surviving_witnesses,

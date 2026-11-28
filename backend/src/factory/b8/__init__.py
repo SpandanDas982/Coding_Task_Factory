@@ -125,7 +125,10 @@ class TestGenerator:
         result = self._llm.complete("TEST_WRITER", messages, schema=TestSuite)
         repaired = _parse_suite(result.content, result.parsed)
 
-        missing_existing = set(suite.test_ids) - set(repaired.test_ids)
+        repaired_short = {tid.split("::")[-1] for tid in repaired.test_ids}
+        missing_existing = [
+            tid for tid in suite.test_ids if tid not in repaired.test_ids and tid.split("::")[-1] not in repaired_short
+        ]
         if missing_existing:
             raise SchemaValidationError(
                 f"Repaired TestSuite dropped existing tests: {sorted(missing_existing)}"

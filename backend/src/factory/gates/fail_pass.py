@@ -12,12 +12,32 @@ from factory.gates.base import (
 
 
 def _is_behavioral_failure(res: SandboxResult) -> bool:
-    """Return True when pytest failed behaviorally (exit code 1, no collection error)."""
+    """Return True when pytest failed behaviorally with collected test evidence."""
     if res.infra_error or res.timed_out or res.termination_status == "blocked":
         return False
     if is_collection_or_syntax_error(res):
         return False
-    return res.exit_code == 1
+    if res.exit_code != 1:
+        return False
+    if not res.tests and not res.actual_test_ids:
+        return False
+    if res.tests and not any(v == "failed" for v in res.tests.values()):
+        return False
+    return True
+
+
+def _reference_passed_with_evidence(res: SandboxResult, expected_ids: list[str]) -> bool:
+    """Return True when reference exited 0 and collected passing test evidence."""
+    if res.exit_code != 0:
+        return False
+    if not res.tests and not res.actual_test_ids:
+        return False
+    if res.tests:
+        if any(v != "passed" for v in res.tests.values()):
+            return False
+        if expected_ids and not all(res.tests.get(tid) == "passed" for tid in expected_ids):
+            return False
+    return True
 
 
 class FailPassGate:
@@ -60,12 +80,12 @@ class FailPassGate:
         outcome = check_sandbox_outcome(self.name, ref_res, ctx.attempt_number)
         if outcome:
             return outcome
-        if ref_res.exit_code != 0:
+        if not _reference_passed_with_evidence(ref_res, bundle.tests.test_ids):
             return GateResult(
                 gate=self.name,
                 verdict="fail",
                 reason_code="G1_REFERENCE_FAILED",
-                detail=f"Reference exited with code {ref_res.exit_code}.",
+                detail=f"Reference exited with code {ref_res.exit_code} or lacked passing test evidence.",
                 attempt_number=ctx.attempt_number,
             )
 

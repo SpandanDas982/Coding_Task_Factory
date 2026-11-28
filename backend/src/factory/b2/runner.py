@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from factory.b0.errors import SandboxInfraError
+from factory.b0.errors import BudgetExhaustedError, SandboxInfraError
 from factory.b0.schemas import Patch, SandboxResult
 from factory.b0.workspace import validate_relative_path
 from factory.b2.junit import parse_junit_xml
@@ -179,10 +179,12 @@ class IsolatedSandboxRunner:
         self,
         backend: SandboxBackend | None = None,
         policy: SandboxPolicy | None = None,
+        max_ops: int | None = None,
     ) -> None:
         self._policy = policy or SandboxPolicy()
         self._policy_identity = qualify_policy(self._policy)
         self._op_count = 0
+        self._max_ops = max_ops
         if backend is not None:
             self._backend = backend
         elif os.getenv("SANDBOX_PROVIDER", "").strip().lower() == "contree":
@@ -207,6 +209,10 @@ class IsolatedSandboxRunner:
         if timeout_s <= 0:
             raise SandboxInfraError(f"timeout_s must be positive, got {timeout_s}")
 
+        if self._max_ops is not None and self._op_count >= self._max_ops:
+            raise BudgetExhaustedError(
+                f"Sandbox operation budget exhausted ({self._op_count}/{self._max_ops})"
+            )
         self._op_count += 1
         policy_id = qualify_policy(self._policy)
         op_id = uuid.uuid4().hex[:12]

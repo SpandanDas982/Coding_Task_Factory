@@ -1,5 +1,7 @@
 """Configuration models for runs, budgets, and model roles."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -26,6 +28,7 @@ class FactoryConfig(BaseModel):
 
     repo_url: str
     repo_sha: str
+    task_type: Literal["A", "B"] = "B"
     tasks: int = 12
     replay_mode: bool = False
     budgets: BudgetConfig = Field(default_factory=BudgetConfig)

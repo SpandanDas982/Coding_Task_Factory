@@ -186,8 +186,20 @@ def _orch(
     return orch, store, test_gen, solver
 
 
+def _full_type_a_gates() -> list[GateResult]:
+    return [
+        GateResult(gate="G1", verdict="pass"),
+        GateResult(gate="G2", verdict="skip", reason_code="G2_SKIP_TYPE_A"),
+        GateResult(gate="G3", verdict="pass"),
+        GateResult(gate="G4", verdict="pass"),
+        GateResult(gate="G5", verdict="pass"),
+        GateResult(gate="G6", verdict="pass"),
+        GateResult(gate="G7", verdict="pass"),
+    ]
+
+
 def test_b10_successful_run_and_inconclusive_eval(tmp_path: Path) -> None:
-    gates = _FakeGates([([GateResult(gate="G1", verdict="pass")], None)])
+    gates = _FakeGates([(_full_type_a_gates(), None)])
     orch, store, _, _ = _orch(gates, eval_harness=_FakeEval(exc=SandboxInfraError("eval down")))
     summary = orch.run("run-1", tmp_path)
     assert summary.accepted == 1
@@ -200,7 +212,7 @@ def test_b10_successful_run_and_inconclusive_eval(tmp_path: Path) -> None:
 def test_b10_all_retry_routes_and_rejections(tmp_path: Path) -> None:
     # Arena repair -> pass
     arena_fail = ([GateResult(gate="G4", verdict="fail", reason_code="ARENA_SURVIVED")], ArenaResult(witness_refs=["w1"]))
-    ok = ([GateResult(gate="G4", verdict="pass")], None)
+    ok = (_full_type_a_gates(), None)
     orch, _, test_gen, _ = _orch(_FakeGates([arena_fail, ok]))
     assert orch.run("run-2", tmp_path).accepted == 1
     assert test_gen.repairs == 1
@@ -242,7 +254,7 @@ def test_b10_blocking_errors_pre_loop_error_and_validation(tmp_path: Path) -> No
     assert len(store.tasks) == 1
 
     # SecurityPolicyError in eval must block the run rather than swallow as infra_failed
-    ok_gates = _FakeGates([([GateResult(gate="G1", verdict="pass")], None)])
+    ok_gates = _FakeGates([(_full_type_a_gates(), None)])
     orch_sec, store_sec, _, _ = _orch(ok_gates, eval_harness=_FakeEval(exc=SecurityPolicyError("policy failed")))
     sec_summary = orch_sec.run("run-6", tmp_path)
     assert sec_summary.errored == 1

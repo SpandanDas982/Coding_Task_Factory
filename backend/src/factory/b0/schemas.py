@@ -157,6 +157,7 @@ class ArenaResult(BaseModel):
 
     outcomes: dict[str, Literal["killed", "survived", "invalid", "unresolved"]] = Field(default_factory=dict)
     witness_refs: list[str] = Field(default_factory=list)
+    witnesses: list[Witness] = Field(default_factory=list)
     before_suite_hash: str = ""
     after_suite_hash: str = ""
     repair_attempt: int = 0

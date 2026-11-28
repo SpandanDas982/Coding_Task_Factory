@@ -1,0 +1,19 @@
+# Example configuration for Coding Task Factory
+# Usage:
+#   uv --directory backend run factory run --config ../configs/example.yaml --run-id demo-001
+#   uv --directory backend run factory replay --config ../configs/example.yaml --source-run demo-001 --run-id demo-001-replay
+
+repo_url: https://github.com/msiemens/tinydb
+repo_sha: 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b
+task_type: B
+tasks: 2
+artifacts_dir: ./artifacts
+workspace_root: ./.workspaces
+test_cmd: PYTHONPATH=src pytest -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml
+
+budgets:
+  max_calls: 100
+  max_tokens: 500000
+  max_wall_time_s: 1800
+  max_sandbox_ops: 200
+  max_retries_per_task: 2

@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coding Task Factory — Read-Only Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --pass: #22c55e;
+      --fail: #ef4444;
+      --skip: #eab308;
+      --accent: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .badge.pass {
+      color: var(--pass);
+      border-color: var(--pass);
+    }
+
+    .badge.fail {
+      color: var(--fail);
+      border-color: var(--fail);
+    }
+
+    .badge.skip {
+      color: var(--skip);
+      border-color: var(--skip);
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px 0;
+      font-size: 15px;
+      color: var(--accent);
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    select,
+    button {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .metric {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+    }
+
+    .metric .label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .metric .val {
+      font-size: 20px;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    tr.clickable:hover {
+      background: rgba(56, 189, 248, 0.08);
+      cursor: pointer;
+    }
+
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      overflow-x: auto;
+      font-size: 12px;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>Coding Task Factory <span class="badge">Read-Only</span></h1>
+    <div class="row">
+      <label for="runSelect">Run:</label>
+      <select id="runSelect"></select>
+      <label for="compareSelect">Compare Replay:</label>
+      <select id="compareSelect">
+        <option value="">None</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" id="funnelCard">
+      <h2>Run Funnel &amp; Provenance</h2>
+      <div id="runMeta" class="row"></div>
+      <div class="metrics" id="runMetrics"></div>
+    </section>
+
+    <section class="card">
+      <h2>Tasks</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Type</th>
+            <th>Title</th>
+            <th>Gates (G1–G7)</th>
+          </tr>
+        </thead>
+        <tbody id="taskRows"></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="detailCard" style="display:none;">
+      <h2 id="detailTitle">Task Detail</h2>
+      <div id="passportBadge" class="row" style="margin-bottom:10px;"></div>
+      <p id="detailDesc"></p>
+      <h3>Gate Evidence</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Gate</th>
+            <th>Verdict</th>
+            <th>Reason</th>
+            <th>Detail</th>
+          </tr>
+        </thead>
+        <tbody id="gateRows"></tbody>
+      </table>
+      <h3>Adversarial Arena</h3>
+      <pre id="arenaBox">No Arena evidence.</pre>
+      <h3>Model Evaluation (WEAK vs STRONG)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Role</th>
+            <th>Model</th>
+            <th>Status</th>
+            <th>Resolved</th>
+            <th>Tokens</th>
+          </tr>
+        </thead>
+        <tbody id="evalRows"></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="diffCard" style="display:none;">
+      <h2>Replay Diff</h2>
+      <pre id="diffBox"></pre>
+    </section>
+  </main>
+
+  <script>
+    const runSelect = document.getElementById('runSelect');
+    const compareSelect = document.getElementById('compareSelect');
+
+    async function fetchJson(url) {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(await r.text());
+      return r.json();
+    }
+
+    function badge(text, cls = '') {
+      const span = document.createElement('span');
+      span.className = `badge ${cls}`;
+      span.textContent = text;
+      return span;
+    }
+
+    async function loadRuns() {
+      const data = await fetchJson('/runs');
+      runSelect.innerHTML = '';
+      compareSelect.innerHTML = '<option value="">None</option>';
+      for (const id of data.runs) {
+        const o1 = document.createElement('option');
+        o1.value = o1.textContent = id;
+        runSelect.appendChild(o1);
+        const o2 = document.createElement('option');
+        o2.value = o2.textContent = id;
+        compareSelect.appendChild(o2);
+      }
+      if (data.runs.length) await loadRun(data.runs[0]);
+    }
+
+    async function loadRun(runId) {
+      const [runData, tasksData] = await Promise.all([
+        fetchJson(`/runs/${encodeURIComponent(runId)}`),
+        fetchJson(`/runs/${encodeURIComponent(runId)}/tasks`),
+      ]);
+      const s = runData.summary;
+      const m = runData.manifest || {};
+      const meta = document.getElementById('runMeta');
+      meta.innerHTML = '';
+      meta.appendChild(badge(`SHA: ${(m.repo_sha || 'unknown').slice(0, 10)}`));
+      meta.appendChild(badge(`Provider: ${m.provider_identity || 'n/a'}`));
+      meta.appendChild(badge(`Runtime: ${m.runtime_identity || 'n/a'}`));
+      if (String(m.provider_identity || '').includes('fixture') || String(runId).includes('demo')) {
+        meta.appendChild(badge('Recorded / Fixture Demo', 'skip'));
+      }
+      meta.appendChild(badge(s.blocked ? 'BLOCKED' : 'COMPLETED', s.blocked ? 'fail' : 'pass'));
+
+      const metrics = [
+        ['Proposed', s.proposed], ['Accepted', s.accepted], ['Rejected', s.rejected],
+        ['Errored', s.errored], ['Tokens', s.tokens_used], ['Sandbox Ops', s.sandbox_ops_used],
+      ];
+      const mDiv = document.getElementById('runMetrics');
+      mDiv.innerHTML = metrics.map(([k, v]) => `<div class="metric"><div class="label">${k}</div><div class="val">${v}</div></div>`).join('');
+
+      const tbody = document.getElementById('taskRows');
+      tbody.innerHTML = '';
+      for (const t of tasksData.tasks) {
+        const tr = document.createElement('tr');
+        tr.className = 'clickable';
+        const verdicts = Object.entries(t.gate_verdicts || {}).map(([g, v]) => `${g}:${v}`).join(' ');
+        tr.innerHTML = `<td>${t.task_id}</td><td>Type ${t.task_type}</td><td>${t.title}</td><td>${verdicts}</td>`;
+        tr.onclick = () => loadTask(runId, t.task_id);
+        tbody.appendChild(tr);
+      }
+      if (tasksData.tasks.length) {
+        await loadTask(runId, tasksData.tasks[0].task_id);
+      } else {
+        document.getElementById('detailCard').style.display = 'none';
+      }
+    }
+
+    async function loadTask(runId, taskId) {
+      const data = await fetchJson(`/runs/${encodeURIComponent(runId)}/tasks/${encodeURIComponent(taskId)}`);
+      const t = data.task;
+      const pv = data.passport_verification;
+      document.getElementById('detailCard').style.display = 'block';
+      document.getElementById('detailTitle').textContent = `${t.task_id}: ${t.idea.title}`;
+      document.getElementById('detailDesc').textContent = t.spec ? t.spec.description : '';
+      const pb = document.getElementById('passportBadge');
+      pb.innerHTML = '';
+      pb.appendChild(badge(pv.valid ? 'Passport Verified' : 'Passport Invalid', pv.valid ? 'pass' : 'fail'));
+      pb.appendChild(badge(data.hidden_redacted ? 'Hidden Grading Artifacts Redacted' : 'Exposed'));
+
+      document.getElementById('gateRows').innerHTML = (t.gate_results || []).map(
+        g => `<tr><td>${g.gate}</td><td><span class="badge ${g.verdict}">${g.verdict}</span></td><td>${g.reason_code || ''}</td><td>${g.detail || ''}</td></tr>`
+      ).join('');
+
+      document.getElementById('arenaBox').textContent = t.arena_result
+        ? JSON.stringify(t.arena_result, null, 2)
+        : 'No Arena evidence.';
+
+      document.getElementById('evalRows').innerHTML = (t.eval_results || []).map(
+        e => `<tr><td>${e.role}</td><td>${e.model}</td><td>${e.status}</td><td>${e.resolved === null ? 'N/A' : e.resolved}</td><td>${e.tokens}</td></tr>`
+      ).join('');
+    }
+
+    async function loadDiff() {
+      const a = runSelect.value;
+      const b = compareSelect.value;
+      const card = document.getElementById('diffCard');
+      if (!a || !b) { card.style.display = 'none'; return; }
+      const diff = await fetchJson(`/runs/${encodeURIComponent(a)}/diff/${encodeURIComponent(b)}`);
+      card.style.display = 'block';
+      document.getElementById('diffBox').textContent = JSON.stringify(diff.details, null, 2);
+    }
+
+    runSelect.onchange = async () => { await loadRun(runSelect.value); await loadDiff(); };
+    compareSelect.onchange = loadDiff;
+    loadRuns();
+  </script>
+</body>
+
+</html>

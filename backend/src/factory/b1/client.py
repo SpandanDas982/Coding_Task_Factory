@@ -76,6 +76,15 @@ class NebiusLLMClient:
     def tokens_used(self) -> int:
         return self._tokens_used
 
+    def assert_fully_consumed(self) -> None:
+        """Verify replay consumed every recorded entry in order without trailing entries."""
+        if not self._replay_mode:
+            return
+        if self._call_index != len(self._replay_entries):
+            raise ReplayMismatchError(
+                f"Replay journal not fully consumed: consumed {self._call_index} of {len(self._replay_entries)} entries"
+            )
+
     def _resolve_model(self, role: str) -> str:
         model = self._models.roles.get(role)
         if not model:
