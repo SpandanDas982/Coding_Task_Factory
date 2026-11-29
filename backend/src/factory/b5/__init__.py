@@ -127,6 +127,8 @@ class TaskProposer:
                 "role": "system",
                 "content": (
                     "Propose grounded Type B Python coding tasks. "
+                    "target_files MUST only contain non-test source files from candidates "
+                    "(never include tests/ or protected config files). "
                     "Return JSON matching {'ideas': [TaskIdea...]}."
                 ),
             },

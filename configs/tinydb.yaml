@@ -1,0 +1,15 @@
+repo_url: https://github.com/msiemens/tinydb
+repo_sha: 10644a0e07ad180c5b756aba272ee6b0dbd12df8
+task_type: B
+tasks: 1
+artifacts_dir: /tmp/ctf-live-smoke
+workspace_root: /tmp/ctf-live-ws
+image_tag: 9dd84764-88b4-46d6-aab1-4748125e9647
+test_cmd: PYTHONPATH=. pytest -o addopts="" -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml
+
+budgets:
+  max_calls: 40
+  max_tokens: 250000
+  max_wall_time_s: 1800
+  max_sandbox_ops: 60
+  max_retries_per_task: 2

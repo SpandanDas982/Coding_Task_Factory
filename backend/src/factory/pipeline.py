@@ -279,6 +279,7 @@ class _StubberAdapter:
         self._task_type = task_type
         self.last_snapshot: Snapshot | None = None
         self.last_source_files: dict[str, str] = {}
+        self.last_stub_patch: Patch | None = None
 
     def build_stub_and_snapshot(self, spec: TaskSpec, repo_spec: RepoSpec) -> tuple[Patch, Snapshot]:
         source_files = _read_repo_files(repo_spec.local_path, include_tests=False)
@@ -302,6 +303,7 @@ class _StubberAdapter:
             stub_patch=stub_patch,
         )
         self.last_snapshot = snapshot
+        self.last_stub_patch = stub_patch
         return stub_patch, snapshot
 
 
@@ -319,7 +321,17 @@ class _SolverAdapter:
     ) -> Patch:
         if idea.task_type == "A" and role == "SOLVER_A" and self._stubber.last_source_files:
             return self._solver.extract_type_a_reference(spec, self._stubber.last_source_files)
-        return self._solver.generate(idea, spec, snapshot, role=role)
+        feedback: str | None = None
+        if self._stubber.last_stub_patch and self._stubber.last_stub_patch.files:
+            stub_text = "\n".join(
+                f"--- {p} ---\n{c}" for p, c in self._stubber.last_stub_patch.files.items()
+            )
+            symbols = ", ".join(s.name for s in spec.interface) or "the stubbed symbol"
+            feedback = (
+                f"Return the COMPLETE file preserving all existing imports, classes, and other functions "
+                f"while implementing {symbols}:\n{stub_text}"
+            )
+        return self._solver.generate(idea, spec, snapshot, role=role, feedback=feedback)
 
 
 class _TestGenAdapter:

@@ -57,7 +57,8 @@ class SpecWriter:
                 "role": "system",
                 "content": (
                     "Write a precise, frozen TaskSpec with numbered Requirement IDs (R1, R2, ...), "
-                    "exact Signature items, edge_cases, out_of_scope, and allowed_paths."
+                    "exact Signature items, edge_cases, out_of_scope, and allowed_paths. "
+                    "Keep stub_body minimal (e.g. 'raise NotImplementedError') and descriptions concise."
                 ),
             },
             {

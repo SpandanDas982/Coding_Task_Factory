@@ -197,8 +197,9 @@ class RepoIngestor:
             policy_id = res.runtime_policy_identity
 
             if res.exit_code != 0:
+                detail = (res.stderr_tail or res.stdout_tail or "").strip()[:300]
                 raise FactoryError(
-                    f"Repository rejected: baseline run {run_idx}/3 failed (exit_code={res.exit_code})"
+                    f"Repository rejected: baseline run {run_idx}/3 failed (exit_code={res.exit_code}): {detail}"
                 )
             if not res.tests:
                 raise FactoryError(f"Baseline run {run_idx}/3 collected zero tests")

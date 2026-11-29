@@ -681,3 +681,29 @@ def test_g1_rejects_setup_error_without_behavioral_failure_on_stub() -> None:
     assert res.reason_code == "G1_STUB_DID_NOT_FAIL_BEHAVIORALLY"
 
 
+def test_cli_config_image_tag_overrides_contree_image_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from factory import cli
+    from factory.b0.schemas import RunSummary
+
+    monkeypatch.setenv("CONTREE_IMAGE", "alpine:3.20")
+    cfg_file = tmp_path / "run.yaml"
+    cfg_file.write_text(
+        "repo_url: https://github.com/msiemens/tinydb\n"
+        "repo_sha: 10644a0e07ad180c5b756aba272ee6b0dbd12df8\n"
+        "image_tag: 9dd84764-88b4-46d6-aab1-4748125e9647\n"
+        "tasks: 1\n",
+        encoding="utf-8",
+    )
+    captured: dict[str, Any] = {}
+
+    def _fake_run_pipeline(**kwargs: Any) -> RunSummary:
+        captured.update(kwargs)
+        return RunSummary(run_id=kwargs["run_id"], proposed=1, accepted=1)
+
+    monkeypatch.setattr(cli, "run_pipeline", _fake_run_pipeline)
+    rc = cli.main(["run", "--config", str(cfg_file), "--run-id", "test-img-precedence"])
+    assert rc == 0
+    assert captured["image_tag"] == "9dd84764-88b4-46d6-aab1-4748125e9647"
+
+
+

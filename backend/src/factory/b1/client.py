@@ -48,7 +48,7 @@ class NebiusLLMClient:
         journal_path: Path | None = None,
         replay_mode: bool = False,
         max_retries: int = 2,
-        timeout_s: float = 60.0,
+        timeout_s: float = 360.0,
         backoff_base_s: float = 0.25,
         sdk_client: Any | None = None,
     ) -> None:
@@ -231,7 +231,7 @@ class NebiusLLMClient:
                     "content": f"Return ONLY valid JSON matching this JSON Schema: {schema_json}",
                 },
             ]
-        kwargs: dict[str, Any] = {"model": model, "messages": api_messages}
+        kwargs: dict[str, Any] = {"model": model, "messages": api_messages, "max_tokens": 32768}
         if schema is not None:
             kwargs["response_format"] = {"type": "json_object"}
 

@@ -141,7 +141,7 @@ class Orchestrator:
             )
             candidates = self._analyzer.rank_candidates(repo_spec)
             ideas = self._proposer.propose(repo_spec, candidates, self._config.tasks)
-        except FactoryError:
+        except FactoryError as exc:
             manifest = RunManifest(
                 run_id=run_id,
                 repo_sha=self._config.repo_sha,
@@ -158,6 +158,7 @@ class Orchestrator:
                 blocked=True,
                 sandbox_ops_used=int(getattr(self._sandbox, "op_count", 0) or 0),
                 tokens_used=int(getattr(self._llm, "tokens_used", 0) or 0),
+                errors=[f"{type(exc).__name__}: {exc}"],
             )
             self._store.save_run(manifest, summary)
             return summary
