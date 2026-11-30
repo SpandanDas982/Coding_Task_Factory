@@ -13,6 +13,21 @@ class SecondSolutionGate:
 
     def run(self, ctx: GateContext) -> GateResult:
         bundle = ctx.bundle
+        if (not bundle.second_patch or not bundle.second_patch.files) and ctx.second_solution_fn is not None:
+            try:
+                patch = ctx.second_solution_fn()
+                if patch and patch.files:
+                    ctx.bundle = ctx.bundle.model_copy(update={"second_patch": patch})
+                    bundle = ctx.bundle
+            except Exception as exc:
+                return GateResult(
+                    gate=self.name,
+                    verdict="fail",
+                    reason_code="G7_SECOND_SOLUTION_ERROR",
+                    detail=f"Second solution generation failed: {exc}",
+                    attempt_number=ctx.attempt_number,
+                )
+
         if (
             not bundle.second_patch
             or not bundle.second_patch.files

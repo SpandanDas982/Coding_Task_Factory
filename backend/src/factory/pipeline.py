@@ -48,6 +48,7 @@ from factory.gates import (
     ShortcutGate,
     SpecAlignGate,
 )
+from factory.inputs import RunInputs, gather_run_inputs, load_run_inputs, record_run_inputs
 from factory.storage import FileStore
 
 _IGNORED_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache"}
@@ -71,6 +72,7 @@ def build_factory_config(
     task_type: Literal["A", "B"] = "B",
     tasks: int = 1,
     replay_mode: bool = False,
+    source_run_id: str | None = None,
     budgets: BudgetConfig | None = None,
 ) -> FactoryConfig:
     """Build FactoryConfig from environment variables."""
@@ -99,6 +101,7 @@ def build_factory_config(
         task_type=task_type,
         tasks=tasks,
         replay_mode=replay_mode,
+        source_run_id=source_run_id,
         budgets=budgets or BudgetConfig(),
         models=models,
     )
@@ -245,22 +248,27 @@ class _ProposerAdapter:
         proposer: TaskProposer,
         task_type: Literal["A", "B"] = "B",
         artifacts_dir: Path | None = None,
+        run_inputs: RunInputs | None = None,
     ) -> None:
         self._proposer = proposer
         self._task_type = task_type
         self._artifacts_dir = artifacts_dir
+        self._run_inputs = run_inputs
 
     def propose(self, repo_spec: RepoSpec, candidates: list[Candidate], count: int) -> list[TaskIdea]:
-        existing_titles: list[str] = []
-        if self._artifacts_dir and self._artifacts_dir.is_dir():
-            for p in self._artifacts_dir.glob("**/task.json"):
-                try:
-                    data = json.loads(p.read_text(encoding="utf-8"))
-                    t = data.get("idea", {}).get("title")
-                    if t:
-                        existing_titles.append(t)
-                except Exception:
-                    pass
+        if self._run_inputs is not None:
+            existing_titles = list(self._run_inputs.existing_titles)
+        else:
+            existing_titles = []
+            if self._artifacts_dir and self._artifacts_dir.is_dir():
+                for p in sorted(self._artifacts_dir.glob("**/task.json")):
+                    try:
+                        data = json.loads(p.read_text(encoding="utf-8"))
+                        t = data.get("idea", {}).get("title")
+                        if t and t not in existing_titles:
+                            existing_titles.append(t)
+                    except Exception:
+                        pass
         return self._proposer.propose(candidates, self._task_type, count, existing_titles=existing_titles)
 
 
@@ -291,6 +299,7 @@ class _WriterAdapter:
                 f"allowed_paths MUST only contain source files from target_files ({idea.target_files}). "
                 "Never include tests/ or pyproject.toml in allowed_paths or interface. "
                 "Preserve the exact existing function/class signatures, attribute names, and return types from the code. "
+                "Never override or redefine __new__ on existing classes. Do not propose constructor overrides that break standard instantiation. "
                 "If a requirement specifies an optional parameter or default value, the interface signature MUST include that default value (e.g. `name: str = ...`). "
                 "Never let requirements contradict the interface signature. "
                 "All requirements MUST be strictly implementable ONLY within allowed_paths and candidate symbol. "
@@ -348,6 +357,55 @@ class _StubberAdapter:
         return stub_patch, snapshot
 
 
+def _extract_symbol_reference_snippet(content: str, symbol: str) -> str:
+    """Extract definition, signature, and call conventions for symbol without dumping whole file."""
+    base_name = symbol.split(".")[-1]
+    lines = content.splitlines()
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if (
+            stripped.startswith(f"def {base_name}(")
+            or stripped.startswith(f"async def {base_name}(")
+            or stripped.startswith(f"class {base_name}")
+        ):
+            start = max(0, idx - 2)
+            end = min(len(lines), idx + 80)
+            return "\n".join(lines[start:end])
+    return ""
+
+
+def _build_solver_feedback(
+    spec: TaskSpec,
+    stub_files: dict[str, str] | None,
+) -> str:
+    symbols = ", ".join(s.name for s in spec.interface) or "the target symbol"
+    req_text = "; ".join(f"{r.id}: {r.text}" for r in spec.requirements)
+    edge_text = "; ".join(spec.edge_cases) if spec.edge_cases else "none"
+
+    stub_parts: list[str] = []
+    if stub_files:
+        for p in spec.allowed_paths:
+            if p in stub_files:
+                stub_parts.append(f"--- {p} ---\n{stub_files[p]}")
+    stub_note = ("\n" + "\n".join(stub_parts)) if stub_parts else ""
+
+    table_convention = ""
+    if any("table" in s.name.lower() for s in spec.interface):
+        table_convention = " In TinyDB, note internal call convention: table_class(self.storage, name, **kwargs) with storage first."
+
+    return (
+        f"Return the COMPLETE file preserving all existing imports, classes, and other functions "
+        f"while implementing {symbols}. Strictly adhere to all requirements ({req_text}) "
+        f"and edge cases ({edge_text}). "
+        f"Never redefine or override __new__. "
+        f"Ensure methods return the expected object (e.g. methods returning self must return self, not None). "
+        f"If any requirement specifies an optional parameter or default behavior when an argument is omitted, "
+        f"ensure the signature in your implementation provides that default value. "
+        f"Ensure valid Python syntax with properly enclosed docstrings.{table_convention}"
+        f"{stub_note}"
+    )
+
+
 class _SolverAdapter:
     def __init__(self, solver: SolutionGenerator, stubber_adapter: _StubberAdapter) -> None:
         self._solver = solver
@@ -362,33 +420,8 @@ class _SolverAdapter:
     ) -> Patch:
         if idea.task_type == "A" and role == "SOLVER_A" and self._stubber.last_source_files:
             return self._solver.extract_type_a_reference(spec, self._stubber.last_source_files)
-        feedback: str | None = None
-        if self._stubber.last_stub_patch and self._stubber.last_stub_patch.files:
-            stub_text = "\n".join(
-                f"--- {p} ---\n{c}" for p, c in self._stubber.last_stub_patch.files.items()
-            )
-            symbols = ", ".join(s.name for s in spec.interface) or "the stubbed symbol"
-            req_text = "; ".join(f"{r.id}: {r.text}" for r in spec.requirements)
-            edge_text = "; ".join(spec.edge_cases) if spec.edge_cases else "none"
-            orig_note = ""
-            if self._stubber.last_source_files:
-                orig_parts = [
-                    f"--- Original {p} (reference for signatures and internal calls) ---\n{self._stubber.last_source_files[p]}"
-                    for p in spec.allowed_paths
-                    if p in self._stubber.last_source_files
-                ]
-                if orig_parts:
-                    orig_note = "\n" + "\n".join(orig_parts)
-            feedback = (
-                f"Return the COMPLETE file preserving all existing imports, classes, and other functions "
-                f"while implementing {symbols}. Strictly adhere to all requirements ({req_text}) "
-                f"and edge cases ({edge_text}). "
-                f"If any requirement specifies an optional parameter or default behavior when an argument is omitted, "
-                f"ensure the signature in your implementation provides that default value. "
-                f"Ensure valid Python syntax with properly enclosed docstrings. "
-                f"Pay careful attention to original internal method calls and conventions:{orig_note}\n"
-                f"{stub_text}"
-            )
+        stub_files = self._stubber.last_stub_patch.files if self._stubber.last_stub_patch else {}
+        feedback = _build_solver_feedback(spec, stub_files)
         return self._solver.generate(idea, spec, snapshot, role=role, feedback=feedback)
 
 
@@ -406,6 +439,7 @@ class _TestGenAdapter:
                 "(for example 'tests/test_generated.py'). Never include source files under 'src/'. "
                 "Every test file MUST be valid standalone Python with all required imports "
                 "(e.g., `import pytest` and importing the target symbol from the package under `src`). "
+                "Never test or call __new__ directly. Test only public methods and standard instantiation. "
                 "Do not import non-existent constants or symbols not present in the package. "
                 "If using storage classes like MemoryStorage, pass the class (e.g. storage=MemoryStorage), not an instance. "
                 "Test ONLY the public behaviors defined in the spec requirements. "
@@ -475,6 +509,7 @@ class _GatesAdapter:
         test_cmd: str,
         solver: SolutionGenerator | None = None,
         stubber: _StubberAdapter | None = None,
+        run_inputs: RunInputs | None = None,
         timeout_s: int = 60,
     ) -> None:
         self._pipeline = pipeline
@@ -485,51 +520,51 @@ class _GatesAdapter:
         self._solver = solver
         self._stubber = stubber
         self._timeout_s = timeout_s
+        self._existing_specs: list[str] = list(run_inputs.existing_specs) if run_inputs else []
+        self._existing_symbols: list[set[str]] = (
+            [set(s) for s in run_inputs.existing_symbols] if run_inputs else []
+        )
         self.last_second_patch: Patch | None = None
+
+    def add_accepted_bundle(self, bundle: TaskBundle) -> None:
+        """Dynamically add newly accepted bundle to dedupe gate context."""
+        if bundle.spec:
+            t = bundle.spec.title
+            d = bundle.spec.description
+            txt = f"{t}\n{d}".strip() if t else d.strip()
+            if txt and txt not in self._existing_specs:
+                self._existing_specs.append(txt)
+            syms = {s.name for s in bundle.spec.interface}
+            if bundle.idea.candidate and getattr(bundle.idea.candidate, "symbol", None):
+                syms.add(bundle.idea.candidate.symbol)
+            self._existing_symbols.append(syms)
 
     def verify(self, bundle: TaskBundle) -> tuple[list[GateResult], ArenaResult | None]:
         active_bundle = bundle
         self.last_second_patch = bundle.second_patch
-        if (
-            active_bundle.second_patch is None
-            and self._solver is not None
-            and self._stubber is not None
-            and self._stubber.last_snapshot is not None
-            and active_bundle.spec is not None
-        ):
-            stub_text = "\n".join(
-                f"--- {p} ---\n{c}" for p, c in (active_bundle.stub_patch.files if active_bundle.stub_patch else {}).items()
+
+        def _generate_second_patch() -> Patch:
+            if (
+                self._solver is None
+                or self._stubber is None
+                or self._stubber.last_snapshot is None
+                or active_bundle.spec is None
+            ):
+                return Patch(files={})
+            stub_files = active_bundle.stub_patch.files if active_bundle.stub_patch else {}
+            feedback = _build_solver_feedback(
+                active_bundle.spec,
+                stub_files,
             )
-            symbols = ", ".join(s.name for s in active_bundle.spec.interface) or "the target symbol"
-            req_text = "; ".join(f"{r.id}: {r.text}" for r in active_bundle.spec.requirements)
-            edge_text = "; ".join(active_bundle.spec.edge_cases) if active_bundle.spec.edge_cases else "none"
-            orig_note = ""
-            if self._stubber.last_source_files:
-                orig_parts = [
-                    f"--- Original {p} (reference for signatures and internal calls) ---\n{self._stubber.last_source_files[p]}"
-                    for p in active_bundle.spec.allowed_paths
-                    if p in self._stubber.last_source_files
-                ]
-                if orig_parts:
-                    orig_note = "\n" + "\n".join(orig_parts)
-            second_patch = self._solver.generate(
+            sec = self._solver.generate(
                 active_bundle.idea,
                 active_bundle.spec,
                 self._stubber.last_snapshot,
                 role="SOLVER_B",
-                feedback=(
-                    f"Return the COMPLETE file preserving all existing imports, classes, and other functions "
-                    f"while implementing {symbols}. Strictly adhere to all requirements ({req_text}) "
-                    f"and edge cases ({edge_text}). "
-                    f"If any requirement specifies an optional parameter or default behavior when an argument is omitted, "
-                    f"ensure the signature in your implementation provides that default value. "
-                    f"Ensure valid Python syntax with properly enclosed docstrings. "
-                    f"Pay careful attention to original internal method calls and conventions:{orig_note}\n"
-                    f"{stub_text}"
-                ),
+                feedback=feedback,
             )
-            self.last_second_patch = second_patch
-            active_bundle = active_bundle.model_copy(update={"second_patch": second_patch})
+            self.last_second_patch = sec
+            return sec
 
         ctx = GateContext(
             bundle=active_bundle.model_copy(update={"gate_results": []}),
@@ -539,8 +574,13 @@ class _GatesAdapter:
             timeout_s=self._timeout_s,
             test_cmd=self._test_cmd,
             attempt_number=len(active_bundle.attempt_history) + 1,
+            existing_specs=list(self._existing_specs),
+            existing_symbols=[set(s) for s in self._existing_symbols],
+            second_solution_fn=_generate_second_patch,
         )
         results = self._pipeline.run(ctx)
+        if ctx.bundle.second_patch is not None:
+            self.last_second_patch = ctx.bundle.second_patch
         return results, ctx.bundle.arena_result
 
 
@@ -597,6 +637,7 @@ def run_pipeline(
         task_type=task_type,
         tasks=tasks,
         replay_mode=replay_mode,
+        source_run_id=source_run_id,
         budgets=budgets,
     )
     journal_run_id = (source_run_id or run_id) if replay_mode else run_id
@@ -607,6 +648,14 @@ def run_pipeline(
         journal_path=journal_path,
         replay_mode=replay_mode,
     )
+
+    if replay_mode:
+        run_inputs = load_run_inputs(artifacts_dir, source_run_id=journal_run_id)
+        if run_inputs is None:
+            run_inputs = gather_run_inputs(artifacts_dir, exclude_run_id=journal_run_id)
+    else:
+        run_inputs = gather_run_inputs(artifacts_dir, exclude_run_id=run_id)
+        record_run_inputs(artifacts_dir, run_id, run_inputs)
 
     provider = os.getenv("SANDBOX_PROVIDER", "contree").strip().lower()
     if sandbox_override is not None:
@@ -638,7 +687,7 @@ def run_pipeline(
         config=config,
         ingestor=_IngestorAdapter(RepoIngestor(trusted_sandbox), resolved_image, test_cmd, provider),
         analyzer=_AnalyzerAdapter(CodeAnalyzer(trusted_sandbox), trusted_sandbox, task_type=config.task_type),
-        proposer=_ProposerAdapter(TaskProposer(llm), task_type=config.task_type, artifacts_dir=artifacts_dir),
+        proposer=_ProposerAdapter(TaskProposer(llm), task_type=config.task_type, artifacts_dir=artifacts_dir, run_inputs=run_inputs),
         writer=_WriterAdapter(SpecWriter(llm)),
         stubber=stubber_adapter,
         solver=_SolverAdapter(solver_gen, stubber_adapter),
@@ -651,6 +700,7 @@ def run_pipeline(
             test_cmd,
             solver=solver_gen,
             stubber=stubber_adapter,
+            run_inputs=run_inputs,
         ),
         eval_harness=_EvalAdapter(
             EvalHarness(llm, overlay_sandbox), stubber_adapter, resolved_image, test_cmd, config.models

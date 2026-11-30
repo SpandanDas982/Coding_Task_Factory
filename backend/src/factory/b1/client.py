@@ -63,6 +63,9 @@ class NebiusLLMClient:
 
         self._call_index = 0
         self._tokens_used = 0
+        self._role_tokens: dict[str, int] = {}
+        self._role_durations: dict[str, float] = {}
+        self._provider_time_s = 0.0
         self._journal_initialized = False
         self._replay_entries: list[dict[str, Any]] = []
         if self._replay_mode:
@@ -75,6 +78,18 @@ class NebiusLLMClient:
     @property
     def tokens_used(self) -> int:
         return self._tokens_used
+
+    @property
+    def role_tokens(self) -> dict[str, int]:
+        return dict(self._role_tokens)
+
+    @property
+    def role_durations(self) -> dict[str, float]:
+        return dict(self._role_durations)
+
+    @property
+    def provider_time_s(self) -> float:
+        return self._provider_time_s
 
     def assert_fully_consumed(self) -> None:
         """Verify replay consumed every recorded entry in order without trailing entries."""
@@ -214,6 +229,7 @@ class NebiusLLMClient:
             except (KeyError, TypeError, ValidationError) as exc:
                 raise ReplayMismatchError(f"Corrupt replay result at {self._call_index}: {exc}") from exc
             self._record_usage(result.tokens_in, result.tokens_out)
+            self._role_tokens[role] = self._role_tokens.get(role, 0) + result.tokens_in + result.tokens_out
             parsed = _validate_schema_output(result.content, schema)
             result = result.model_copy(update={"parsed": parsed})
             self._enforce_post_call_budget()
@@ -246,13 +262,19 @@ class NebiusLLMClient:
                 raise RuntimeError("LLM response message content is missing or empty")
             return response, text
 
+        t0 = time.monotonic()
         resp, content = self._call_with_retry(_invoke)
+        call_dur = time.monotonic() - t0
+        self._provider_time_s += call_dur
+        self._role_durations[role] = self._role_durations.get(role, 0.0) + call_dur
+
         usage = getattr(resp, "usage", None)
         tokens_in = int(getattr(usage, "prompt_tokens", 0) or 0)
         tokens_out = int(getattr(usage, "completion_tokens", 0) or 0)
 
         idx = self._call_index
         self._record_usage(tokens_in, tokens_out)
+        self._role_tokens[role] = self._role_tokens.get(role, 0) + tokens_in + tokens_out
 
         result = LLMResult(
             role=role,

@@ -499,28 +499,28 @@ def test_type_b_e2e_arena_repair_second_solution_and_replay(tmp_path: Path) -> N
         _res("WRITER", t1_spec),
         _res("SOLVER_A", {"files": {"src/cart/pricing.py": t1_ref}}),
         _res("TEST_WRITER", {"files": {"tests/test_coupon.py": t1_tests_initial}, "test_ids": ["test_coupon_valid"], "requirement_map": {"R1": ["test_coupon_valid"]}}),
-        _res("SOLVER_B", {"files": {"src/cart/pricing.py": t1_ref}}),
         # Arena attempt 1: targeted alt ignores expired -> witness qualified -> survives initial test!
         _res("arena_generator", [{"name": "ignore_expired", "code": t1_wrong}]),
         _res("arena_witness", {"requirement_id": "R1", "input": [100.0, 0.1, True], "expected": "ValueError", "observed": 90.0, "valid": True}),
         _res("arena_witness", {"requirement_id": "R1", "input": [100.0, 0.1, True], "expected": "ValueError", "observed": 90.0, "valid": True}),
         # Repair test
         _res("TEST_WRITER", {"files": {"tests/test_coupon.py": t1_tests_repaired}, "test_ids": ["test_coupon_valid", "test_coupon_expired"], "requirement_map": {"R1": ["test_coupon_valid", "test_coupon_expired"]}}),
-        # Task 1 attempt 2 (G4 kills both canned & targeted, G6 passes, G7 passes, eval WEAK fails / STRONG passes)
+        # Task 1 attempt 2 (G4 kills both canned & targeted, G6 passes, G7 passes lazily calling SOLVER_B, eval WEAK fails / STRONG passes)
         _res("arena_generator", [{"name": "ignore_expired", "code": t1_wrong}]),
         _res("arena_witness", {"requirement_id": "R1", "input": [100.0, 0.1, True], "expected": "ValueError", "observed": 90.0, "valid": True}),
         _res("arena_witness", {"requirement_id": "R1", "input": [100.0, 0.1, True], "expected": "ValueError", "observed": 90.0, "valid": True}),
         _res("spec_judge", {"aligned": True, "unsupported": []}),
+        _res("SOLVER_B", {"files": {"src/cart/pricing.py": t1_ref}}),
         _res("WEAK", {"files": {"src/cart/pricing.py": t1_wrong}}),
         _res("STRONG", {"files": {"src/cart/pricing.py": t1_ref}}),
         # Task 2 attempt 1
         _res("WRITER", t2_spec),
         _res("SOLVER_A", {"files": {"src/cart/pricing.py": t2_ref}}),
         _res("TEST_WRITER", {"files": {"tests/test_tax.py": t2_tests}, "test_ids": ["test_tax"], "requirement_map": {"R1": ["test_tax"]}}),
-        _res("SOLVER_B", {"files": {"src/cart/pricing.py": t2_ref}}),
         _res("arena_generator", []),
         _res("arena_witness", {"requirement_id": "R1", "input": [100.0, -0.1], "expected": "ValueError", "observed": None, "valid": True}),
         _res("spec_judge", {"aligned": True, "unsupported": []}),
+        _res("SOLVER_B", {"files": {"src/cart/pricing.py": t2_ref}}),
         _res("WEAK", {"files": {"src/cart/pricing.py": t2_ref}}),
         _res("STRONG", {"files": {"src/cart/pricing.py": t2_ref}}),
     ]

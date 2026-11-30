@@ -111,6 +111,45 @@ class TaskProposer:
         quota: int,
         seen_titles: set[str],
     ) -> list[TaskIdea]:
+        code_candidates = [
+            c
+            for c in candidates
+            if not c.file.startswith("docs/")
+            and not c.file.startswith("tests/")
+            and not c.file.startswith(".")
+        ]
+        prio_candidates = [
+            c
+            for c in code_candidates
+            if c.file == "tinydb/storages.py"
+            and c.symbol in ("MemoryStorage", "MemoryStorage.read", "MemoryStorage.write", "JSONStorage")
+        ]
+        if not prio_candidates:
+            prio_candidates = [
+                c
+                for c in code_candidates
+                if c.file == "tinydb/storages.py"
+            ]
+        if not prio_candidates:
+            prio_candidates = [
+                c
+                for c in code_candidates
+                if c.file in ("tinydb/queries.py", "tinydb/storages.py")
+                and c.symbol
+                in (
+                    "QueryInstance",
+                    "MemoryStorage",
+                    "JSONStorage",
+                    "QueryInstance.__and__",
+                    "QueryInstance.__or__",
+                    "QueryInstance.__invert__",
+                    "MemoryStorage.read",
+                )
+            ]
+        other_candidates = [c for c in code_candidates if c not in prio_candidates]
+        ordered_candidates = prio_candidates + other_candidates
+        selected = ordered_candidates[: max(quota * 2, 6)] if ordered_candidates else candidates[: max(quota * 2, 5)]
+
         summary = [
             {
                 "file": c.file,
@@ -120,13 +159,16 @@ class TaskProposer:
                 "end_line": c.end_line,
                 "score": c.score,
             }
-            for c in candidates[: max(quota * 2, 5)]
+            for c in selected
         ]
         messages = [
             {
                 "role": "system",
                 "content": (
-                    "Propose grounded Type B Python coding tasks. "
+                    "Propose grounded Type B Python coding tasks focusing on storage semantics in tinydb/storages.py "
+                    "(e.g., adding clear() or copy() method to MemoryStorage). "
+                    "Do not propose table naming tasks. "
+                    "Never propose constructor overrides (like __new__). "
                     "target_files MUST only contain non-test source files from candidates "
                     "(never include tests/ or protected config files). "
                     "Each idea MUST be fully implementable by modifying ONLY the candidate's target_files. "

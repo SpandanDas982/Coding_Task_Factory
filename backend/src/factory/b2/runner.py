@@ -184,6 +184,7 @@ class IsolatedSandboxRunner:
         self._policy = policy or SandboxPolicy()
         self._policy_identity = qualify_policy(self._policy)
         self._op_count = 0
+        self._total_duration_s = 0.0
         self._max_ops = max_ops
         if backend is not None:
             self._backend = backend
@@ -197,6 +198,10 @@ class IsolatedSandboxRunner:
     @property
     def op_count(self) -> int:
         return self._op_count
+
+    @property
+    def total_duration_s(self) -> float:
+        return round(self._total_duration_s, 4)
 
     def run(
         self,
@@ -246,17 +251,20 @@ class IsolatedSandboxRunner:
                 )
                 tests = parse_junit_xml(exec_res.junit_xml)
             except (SandboxInfraError, OSError) as exc:
+                dur = round(time.monotonic() - start, 4)
+                self._total_duration_s += dur
                 return SandboxResult(
                     exit_code=-1,
                     timed_out=False,
                     infra_error=str(exc),
-                    duration_s=round(time.monotonic() - start, 4),
+                    duration_s=dur,
                     operation_id=op_id,
                     termination_status="infra_error",
                     runtime_policy_identity=policy_id,
                 )
 
         duration_s = round(time.monotonic() - start, 4)
+        self._total_duration_s += duration_s
         termination = "timed_out" if exec_res.timed_out else "completed"
         return SandboxResult(
             exit_code=exec_res.exit_code,

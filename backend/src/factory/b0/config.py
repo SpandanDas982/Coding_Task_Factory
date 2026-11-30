@@ -31,5 +31,6 @@ class FactoryConfig(BaseModel):
     task_type: Literal["A", "B"] = "B"
     tasks: int = 12
     replay_mode: bool = False
+    source_run_id: str | None = None
     budgets: BudgetConfig = Field(default_factory=BudgetConfig)
     models: ModelConfig = Field(default_factory=ModelConfig)

@@ -129,18 +129,30 @@ class Orchestrator:
             raise FactoryError("max_wall_time_s must be > 0")
 
         deadline = time.monotonic() + self._config.budgets.max_wall_time_s
+        start_time = time.monotonic()
+        stage_durations: dict[str, float] = {}
+        total_retry_time_s = 0.0
+
         repo_spec = None
         candidates: list[Candidate] = []
         ideas: list[TaskIdea] = []
 
         try:
+            t0 = time.monotonic()
             repo_spec = self._ingestor.ingest(
                 self._config.repo_url,
                 self._config.repo_sha,
                 workspace_root=workspace_root,
             )
+            stage_durations["ingest"] = round(time.monotonic() - t0, 4)
+
+            t0 = time.monotonic()
             candidates = self._analyzer.rank_candidates(repo_spec)
+            stage_durations["analyze"] = round(time.monotonic() - t0, 4)
+
+            t0 = time.monotonic()
             ideas = self._proposer.propose(repo_spec, candidates, self._config.tasks)
+            stage_durations["propose"] = round(time.monotonic() - t0, 4)
         except FactoryError as exc:
             manifest = RunManifest(
                 run_id=run_id,
@@ -148,6 +160,8 @@ class Orchestrator:
                 provider_identity=repo_spec.runtime_provider if repo_spec else "",
                 runtime_identity=repo_spec.immutable_runtime_id if repo_spec else "",
                 dependency_hash=repo_spec.dependency_hash if repo_spec else "",
+                mode="replay" if self._config.replay_mode else "live",
+                source_run_id=self._config.source_run_id,
             )
             summary = RunSummary(
                 run_id=run_id,
@@ -159,6 +173,8 @@ class Orchestrator:
                 sandbox_ops_used=int(getattr(self._sandbox, "op_count", 0) or 0),
                 tokens_used=int(getattr(self._llm, "tokens_used", 0) or 0),
                 errors=[f"{type(exc).__name__}: {exc}"],
+                wall_time_s=round(time.monotonic() - start_time, 4),
+                stage_durations=stage_durations,
             )
             self._store.save_run(manifest, summary)
             return summary
@@ -178,6 +194,8 @@ class Orchestrator:
             provider_identity=repo_spec.runtime_provider,
             runtime_identity=repo_spec.immutable_runtime_id,
             dependency_hash=repo_spec.dependency_hash,
+            mode="replay" if self._config.replay_mode else "live",
+            source_run_id=self._config.source_run_id,
         )
         # Persist manifest before tasks so TaskPassports capture repo_sha and runtime_identity.
         self._store.save_run(
@@ -200,7 +218,12 @@ class Orchestrator:
                 break
 
             task_id = f"task-{idx:03d}"
-            bundle = self._process_task(run_id, task_id, repo_spec, initial_idea, candidates, seen_titles)
+            t_task_start = time.monotonic()
+            bundle, retry_dur = self._process_task_with_timing(
+                run_id, task_id, repo_spec, initial_idea, candidates, seen_titles
+            )
+            total_retry_time_s += retry_dur
+            stage_durations[f"task_{idx}"] = round(time.monotonic() - t_task_start, 4)
             self._store.save_task(bundle)
 
             if bundle.error is not None:
@@ -211,6 +234,8 @@ class Orchestrator:
                     break
             elif _all_gates_accepted(bundle.idea.task_type, bundle.gate_results):
                 accepted += 1
+                if hasattr(self._gates, "add_accepted_bundle"):
+                    self._gates.add_accepted_bundle(bundle)
             else:
                 rejected += 1
 
@@ -222,6 +247,12 @@ class Orchestrator:
                 errored += 1
                 run_errors.append(f"{type(exc).__name__}: {exc}")
 
+        wall_time_s = round(time.monotonic() - start_time, 4)
+        role_tokens = getattr(self._llm, "role_tokens", {})
+        role_durations = {k: round(v, 4) for k, v in getattr(self._llm, "role_durations", {}).items()}
+        provider_time_s = round(getattr(self._llm, "provider_time_s", 0.0), 4)
+        sandbox_duration_s = round(getattr(self._sandbox, "total_duration_s", 0.0), 4)
+
         summary = RunSummary(
             run_id=run_id,
             proposed=proposed,
@@ -232,6 +263,13 @@ class Orchestrator:
             sandbox_ops_used=int(getattr(self._sandbox, "op_count", 0) or 0),
             tokens_used=int(getattr(self._llm, "tokens_used", 0) or 0),
             errors=run_errors,
+            wall_time_s=wall_time_s,
+            stage_durations=stage_durations,
+            role_durations=role_durations,
+            role_tokens=role_tokens,
+            sandbox_duration_s=sandbox_duration_s,
+            provider_time_s=provider_time_s,
+            retry_time_s=round(total_retry_time_s, 4),
         )
         self._store.save_run(manifest, summary)
         return summary
@@ -245,6 +283,20 @@ class Orchestrator:
         candidates: list[Candidate],
         seen_titles: set[str],
     ) -> TaskBundle:
+        bundle, _ = self._process_task_with_timing(
+            run_id, task_id, repo_spec, idea, candidates, seen_titles
+        )
+        return bundle
+
+    def _process_task_with_timing(
+        self,
+        run_id: str,
+        task_id: str,
+        repo_spec: Any,
+        idea: TaskIdea,
+        candidates: list[Candidate],
+        seen_titles: set[str],
+    ) -> tuple[TaskBundle, float]:
         max_retries = self._config.budgets.max_retries_per_task
         attempt = 0
         current_idea = idea
@@ -256,9 +308,11 @@ class Orchestrator:
         gate_results: list[GateResult] = []
         arena_result = None
         history: list[dict[str, Any]] = []
+        retry_time_s = 0.0
 
         while True:
             attempt += 1
+            t_attempt_start = time.monotonic()
             try:
                 if spec is None:
                     spec = self._writer.write_spec(current_idea, repo_spec)
@@ -288,34 +342,46 @@ class Orchestrator:
                     second_patch = gates_second
                     bundle = bundle.model_copy(update={"second_patch": second_patch})
 
+                if attempt > 1:
+                    retry_time_s += time.monotonic() - t_attempt_start
+
                 if any(g.verdict == "error" for g in gate_results):
-                    return bundle.model_copy(
-                        update={
-                            "gate_results": gate_results,
-                            "arena_result": arena_result,
-                            "attempt_history": history,
-                            "error": "Gate infrastructure error",
-                        }
+                    return (
+                        bundle.model_copy(
+                            update={
+                                "gate_results": gate_results,
+                                "arena_result": arena_result,
+                                "attempt_history": history,
+                                "error": "Gate infrastructure error",
+                            }
+                        ),
+                        retry_time_s,
                     )
 
                 if _all_gates_accepted(bundle.idea.task_type, gate_results):
                     eval_results = self._run_evaluations(bundle)
-                    return bundle.model_copy(
-                        update={
-                            "gate_results": gate_results,
-                            "arena_result": arena_result,
-                            "eval_results": eval_results,
-                            "attempt_history": history,
-                        }
+                    return (
+                        bundle.model_copy(
+                            update={
+                                "gate_results": gate_results,
+                                "arena_result": arena_result,
+                                "eval_results": eval_results,
+                                "attempt_history": history,
+                            }
+                        ),
+                        retry_time_s,
                     )
 
                 if not any(g.verdict == "fail" for g in gate_results):
-                    return bundle.model_copy(
-                        update={
-                            "gate_results": gate_results,
-                            "arena_result": arena_result,
-                            "attempt_history": history,
-                        }
+                    return (
+                        bundle.model_copy(
+                            update={
+                                "gate_results": gate_results,
+                                "arena_result": arena_result,
+                                "attempt_history": history,
+                            }
+                        ),
+                        retry_time_s,
                     )
 
                 target = route_retry_target(gate_results)
@@ -327,24 +393,30 @@ class Orchestrator:
                     }
                 )
                 if target == "reject" or attempt > max_retries:
-                    return bundle.model_copy(
-                        update={
-                            "gate_results": gate_results,
-                            "arena_result": arena_result,
-                            "attempt_history": history,
-                        }
+                    return (
+                        bundle.model_copy(
+                            update={
+                                "gate_results": gate_results,
+                                "arena_result": arena_result,
+                                "attempt_history": history,
+                            }
+                        ),
+                        retry_time_s,
                     )
 
                 if target == "candidate":
                     next_ideas = self._proposer.propose(repo_spec, candidates, 3)
                     fresh = [i for i in next_ideas if i.title not in seen_titles]
                     if not fresh:
-                        return bundle.model_copy(
-                            update={
-                                "gate_results": gate_results,
-                                "arena_result": arena_result,
-                                "attempt_history": history,
-                            }
+                        return (
+                            bundle.model_copy(
+                                update={
+                                    "gate_results": gate_results,
+                                    "arena_result": arena_result,
+                                    "attempt_history": history,
+                                }
+                            ),
+                            retry_time_s,
                         )
                     current_idea = fresh[0]
                     seen_titles.add(current_idea.title)
@@ -368,18 +440,23 @@ class Orchestrator:
                         tests = None
 
             except FactoryError as exc:
-                return TaskBundle(
-                    run_id=run_id,
-                    task_id=task_id,
-                    idea=current_idea,
-                    spec=spec,
-                    stub_patch=stub_patch,
-                    reference_patch=ref_patch,
-                    tests=tests,
-                    gate_results=gate_results,
-                    arena_result=arena_result,
-                    attempt_history=history,
-                    error=f"{type(exc).__name__}: {exc}",
+                if attempt > 1:
+                    retry_time_s += time.monotonic() - t_attempt_start
+                return (
+                    TaskBundle(
+                        run_id=run_id,
+                        task_id=task_id,
+                        idea=current_idea,
+                        spec=spec,
+                        stub_patch=stub_patch,
+                        reference_patch=ref_patch,
+                        tests=tests,
+                        gate_results=gate_results,
+                        arena_result=arena_result,
+                        attempt_history=history,
+                        error=f"{type(exc).__name__}: {exc}",
+                    ),
+                    retry_time_s,
                 )
 
     def _run_evaluations(self, bundle: TaskBundle) -> list[EvalResult]:

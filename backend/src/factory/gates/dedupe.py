@@ -90,7 +90,7 @@ class DedupeGate:
             vectors = emb_res.vectors
             if len(vectors) != len(ctx.existing_specs) + 1:
                 used_method = "tfidf_fallback"
-        except (AttributeError, TypeError, ValueError, NotImplementedError, RuntimeError):
+        except Exception:
             used_method = "tfidf_fallback"
 
         for idx, existing_text in enumerate(ctx.existing_specs):
@@ -110,7 +110,9 @@ class DedupeGate:
             else:
                 symbol_overlap = True
 
-            if sim >= self._threshold and symbol_overlap:
+            effective_threshold = min(self._threshold, 0.60) if symbol_overlap else self._threshold
+
+            if sim >= effective_threshold and symbol_overlap:
                 return GateResult(
                     gate=self.name,
                     verdict="fail",

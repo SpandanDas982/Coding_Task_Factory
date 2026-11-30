@@ -3,20 +3,55 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
-from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from factory.api.schemas import (
+    ApiError,
+    DiffResponse,
+    DiversityResponse,
+    PassportVerification,
+    PublicGateResult,
+    PublicTaskDetail,
+    PublicTaskIdea,
+    PublicTaskInterface,
+    PublicTaskRequirement,
+    PublicTaskSpec,
+    RunManifest,
+    RunResponse,
+    RunsResponse,
+    RunSummary,
+    TaskOutcome,
+    TaskResponse,
+    TaskRow,
+    TasksResponse,
+)
 from factory.b0.errors import PathValidationError
+from factory.b0.schemas import TaskBundle
 from factory.storage.store import FileStore
+
+
+def _determine_task_outcome(bundle: TaskBundle) -> TaskOutcome:
+    """Determine outcome for task bundle without inventing acceptance from one gate."""
+    if not bundle.gate_results:
+        return "unknown"
+    if any(g.verdict == "error" for g in bundle.gate_results):
+        return "errored"
+    if any(g.verdict == "fail" for g in bundle.gate_results):
+        return "rejected"
+    if len(bundle.gate_results) >= 7 and all(g.verdict == "pass" for g in bundle.gate_results):
+        return "accepted"
+    return "unknown"
 
 
 def create_app(store: FileStore | None = None) -> FastAPI:
     """Create the read-only FastAPI app backed by `FileStore`."""
-    active_store = store or FileStore()
+    artifacts_root = os.environ.get("CTF_ARTIFACTS_DIR", "runs")
+    active_store = store or FileStore(artifacts_root)
     app = FastAPI(title="Coding Task Factory API", version="0.1.0")
 
     app.add_middleware(
@@ -39,70 +74,186 @@ def create_app(store: FileStore | None = None) -> FastAPI:
         html_path = Path(__file__).with_name("dashboard.html")
         return HTMLResponse(html_path.read_text(encoding="utf-8"))
 
-    @app.get("/runs")
-    def list_runs() -> dict[str, list[str]]:
-        return {"runs": active_store.list_runs()}
+    @app.get("/runs", response_model=RunsResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})
+    def list_runs() -> RunsResponse:
+        return RunsResponse(runs=active_store.list_runs())
 
-    @app.get("/runs/{run_id}")
-    def get_run(run_id: str) -> dict[str, Any]:
+    @app.get("/runs/{run_id}", response_model=RunResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})
+    def get_run(run_id: str) -> RunResponse:
         summary = active_store.load_run(run_id)
         run_dir = active_store._run_dir(run_id)
-        manifest_data: dict[str, Any] | None = None
+        manifest_obj: RunManifest | None = None
         manifest_path = run_dir / "manifest.json"
         if manifest_path.is_file() and not manifest_path.is_symlink():
-            with open(manifest_path, "r", encoding="utf-8") as f:
-                manifest_data = json.load(f)
-        return {
-            "summary": summary.model_dump(mode="json"),
-            "manifest": manifest_data,
-        }
+            try:
+                with open(manifest_path, "r", encoding="utf-8") as f:
+                    manifest_data = json.load(f)
+                manifest_obj = RunManifest.model_validate(manifest_data)
+            except Exception:
+                manifest_obj = None
+        return RunResponse(
+            summary=RunSummary.model_validate(summary.model_dump(mode="json")),
+            manifest=manifest_obj,
+        )
 
-    @app.get("/runs/{run_id}/tasks")
-    def list_tasks(run_id: str) -> dict[str, Any]:
+    @app.get("/runs/{run_id}/tasks", response_model=TasksResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})
+    def list_tasks(run_id: str) -> TasksResponse:
         active_store.load_run(run_id)
         tasks_dir = active_store._run_dir(run_id) / "tasks"
-        tasks: list[dict[str, Any]] = []
+        tasks: list[TaskRow] = []
         if tasks_dir.is_dir() and not tasks_dir.is_symlink():
             for p in sorted(tasks_dir.iterdir()):
                 if not p.is_dir() or p.is_symlink() or not (p / "task.json").is_file():
                     continue
                 bundle = active_store.load_task(run_id, p.name)
-                tasks.append(
-                    {
-                        "task_id": bundle.task_id,
-                        "title": bundle.idea.title,
-                        "task_type": bundle.idea.task_type,
-                        "content_hash": bundle.content_hash,
-                        "gate_verdicts": {g.gate: g.verdict for g in bundle.gate_results},
-                    }
+                outcome = _determine_task_outcome(bundle)
+                target_files = (
+                    bundle.idea.target_files
+                    if bundle.idea and bundle.idea.target_files
+                    else (bundle.spec.allowed_paths if bundle.spec else [])
                 )
-        return {"run_id": run_id, "tasks": tasks}
+                target_symbols: list[str] = []
+                if bundle.spec and bundle.spec.interface:
+                    target_symbols = [sig.name for sig in bundle.spec.interface]
+                elif bundle.idea.candidate and getattr(bundle.idea.candidate, "symbol", None):
+                    target_symbols = [bundle.idea.candidate.symbol]
 
-    @app.get("/runs/{run_id}/tasks/{task_id}")
-    def get_task(
-        run_id: str,
-        task_id: str,
-    ) -> dict[str, Any]:
+                tasks.append(
+                    TaskRow(
+                        task_id=bundle.task_id,
+                        title=bundle.idea.title,
+                        task_type=bundle.idea.task_type,
+                        content_hash=bundle.content_hash,
+                        gate_verdicts={g.gate: g.verdict for g in bundle.gate_results},
+                        outcome=outcome,
+                        target_files=list(target_files),
+                        target_symbols=target_symbols,
+                    )
+                )
+        return TasksResponse(run_id=run_id, tasks=tasks)
+
+    @app.get("/runs/{run_id}/tasks/{task_id}", response_model=TaskResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})
+    def get_task(run_id: str, task_id: str) -> TaskResponse:
         bundle = active_store.load_task(run_id, task_id)
-        data = bundle.model_dump(mode="json")
-        data["tests"] = None
-        data["reference_patch"] = None
-        data["second_patch"] = None
+        outcome = _determine_task_outcome(bundle)
+
+        public_spec: PublicTaskSpec | None = None
+        if bundle.spec:
+            public_spec = PublicTaskSpec(
+                title=bundle.spec.title,
+                description=bundle.spec.description,
+                requirements=[
+                    PublicTaskRequirement(id=r.id, text=r.text)
+                    for r in bundle.spec.requirements
+                ],
+                edge_cases=list(bundle.spec.edge_cases),
+                out_of_scope=list(bundle.spec.out_of_scope),
+                interface=[
+                    PublicTaskInterface(file=s.file, name=s.name, signature=s.signature)
+                    for s in bundle.spec.interface
+                ],
+                allowed_paths=list(bundle.spec.allowed_paths),
+            )
+
+        gate_results = [
+            PublicGateResult(
+                gate=g.gate,
+                verdict=g.verdict,
+                score=g.score,
+                reason_code=g.reason_code or "",
+                detail=g.detail or "",
+                attempt_number=g.attempt_number,
+            )
+            for g in bundle.gate_results
+        ]
 
         passport_path = active_store._task_dir(run_id, task_id) / "passport.json"
-        verification = active_store.verify_passport(str(passport_path))
-        ver_dict = verification.model_dump(mode="json")
-        if not passport_path.is_file():
-            ver_dict["missing_paths"] = ["passport.json"]
-        return {
-            "task": data,
-            "passport_verification": ver_dict,
-            "hidden_redacted": True,
-        }
+        if not passport_path.is_file() or passport_path.is_symlink():
+            passport_verification = PassportVerification(
+                valid=False,
+                missing_paths=["passport.json"],
+                mismatches=[],
+                unsupported_version=False,
+            )
+        else:
+            verification = active_store.verify_passport(str(passport_path))
+            passport_verification = PassportVerification(
+                valid=verification.valid,
+                missing_paths=verification.missing_paths,
+                mismatches=verification.mismatches,
+                unsupported_version=verification.unsupported_version,
+            )
 
-    @app.get("/runs/{run_a}/diff/{run_b}")
-    def diff_runs(run_a: str, run_b: str) -> dict[str, Any]:
+        task_detail = PublicTaskDetail(
+            run_id=bundle.run_id or run_id,
+            task_id=bundle.task_id,
+            idea=PublicTaskIdea(
+                title=bundle.idea.title,
+                task_type=bundle.idea.task_type,
+                target_files=list(bundle.idea.target_files),
+            ),
+            outcome=outcome,
+            content_hash=bundle.content_hash,
+            spec=public_spec,
+            gate_results=gate_results,
+            arena_result=bundle.arena_result.model_dump(mode="json") if bundle.arena_result else None,
+            eval_results=[e.model_dump(mode="json") for e in bundle.eval_results] if bundle.eval_results else [],
+            tests=None,
+            reference_patch=None,
+            second_patch=None,
+        )
+
+        return TaskResponse(
+            task=task_detail,
+            passport_verification=passport_verification,
+            hidden_redacted=True,
+        )
+
+    @app.get("/runs/{run_a}/diff/{run_b}", response_model=DiffResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})
+    def diff_runs(run_a: str, run_b: str) -> DiffResponse:
         report = active_store.diff_runs(run_a, run_b)
-        return report.model_dump(mode="json")
+        return DiffResponse.model_validate(report.model_dump(mode="json"))
+
+    @app.get("/runs/{run_id}/diversity", response_model=DiversityResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})
+    def get_diversity(run_id: str) -> DiversityResponse:
+        active_store.load_run(run_id)
+        run_dir = active_store._run_dir(run_id)
+        diversity_path = run_dir / "diversity.json"
+
+        if diversity_path.is_file() and not diversity_path.is_symlink():
+            try:
+                data = json.loads(diversity_path.read_text(encoding="utf-8"))
+                return DiversityResponse.model_validate(data)
+            except Exception:
+                pass
+
+        # Check task gates for recorded empty candidate comparison set
+        tasks_dir = run_dir / "tasks"
+        has_empty_candidate_record = False
+        if tasks_dir.is_dir() and not tasks_dir.is_symlink():
+            for p in sorted(tasks_dir.iterdir()):
+                if not p.is_dir() or p.is_symlink() or not (p / "task.json").is_file():
+                    continue
+                try:
+                    bundle = active_store.load_task(run_id, p.name)
+                    for g in bundle.gate_results:
+                        if g.gate == "G5" and "No existing specs to compare against" in (g.detail or ""):
+                            has_empty_candidate_record = True
+                except Exception:
+                    pass
+
+        if has_empty_candidate_record:
+            return DiversityResponse(
+                run_id=run_id,
+                evidence_status="no_candidates",
+                comparisons=[],
+            )
+
+        # Older/legacy runs with only a score or free-text reason report unavailable
+        return DiversityResponse(
+            run_id=run_id,
+            evidence_status="unavailable",
+            comparisons=[],
+        )
 
     return app

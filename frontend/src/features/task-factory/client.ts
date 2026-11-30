@@ -1,0 +1,195 @@
+/**
+ * Typed API Client for Coding Task Factory (B13).
+ * Connects to the read-only FastAPI service under /api.
+ */
+
+import type {
+  DiffResponse,
+  DiversityResponse,
+  RunsResponse,
+  RunResponse,
+  TaskResponse,
+  TasksResponse,
+} from './types';
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly detail: string;
+  readonly url: string;
+
+  constructor(status: number, detail: string, url: string) {
+    super(`API Error ${status} (${url}): ${detail}`);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.detail = detail;
+    this.url = url;
+  }
+}
+
+export interface RequestOptions {
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+}
+
+export interface ClientConfig {
+  baseUrl?: string;
+}
+
+const DEFAULT_BASE_URL = '/api';
+
+async function request<T>(
+  baseUrl: string,
+  path: string,
+  options?: RequestOptions
+): Promise<T> {
+  const url = `${baseUrl.replace(/\/+$/, '')}${path}`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...options?.headers,
+    },
+    signal: options?.signal,
+  });
+
+  if (!response.ok) {
+    let detail = response.statusText || `HTTP ${response.status}`;
+    try {
+      const errJson = await response.json();
+      if (errJson && typeof errJson === 'object' && typeof errJson.detail === 'string') {
+        detail = errJson.detail;
+      }
+    } catch {
+      // Fallback to text or statusText if not valid JSON
+      try {
+        const text = await response.text();
+        if (text) {
+          detail = text;
+        }
+      } catch {
+        // Keep fallback detail
+      }
+    }
+    throw new ApiClientError(response.status, detail, url);
+  }
+
+  return response.json() as Promise<T>;
+}
+
+export class TaskFactoryClient {
+  private readonly baseUrl: string;
+
+  constructor(config?: ClientConfig) {
+    this.baseUrl = config?.baseUrl ?? DEFAULT_BASE_URL;
+  }
+
+  /**
+   * List all run identifiers in the store.
+   * GET /api/runs
+   */
+  async listRuns(options?: RequestOptions): Promise<RunsResponse> {
+    return request<RunsResponse>(this.baseUrl, '/runs', options);
+  }
+
+  /**
+   * Fetch run summary and manifest metadata.
+   * GET /api/runs/{runId}
+   */
+  async getRun(runId: string, options?: RequestOptions): Promise<RunResponse> {
+    return request<RunResponse>(
+      this.baseUrl,
+      `/runs/${encodeURIComponent(runId)}`,
+      options
+    );
+  }
+
+  /**
+   * List tasks for a given run with status and gate summaries.
+   * GET /api/runs/{runId}/tasks
+   */
+  async listTasks(runId: string, options?: RequestOptions): Promise<TasksResponse> {
+    return request<TasksResponse>(
+      this.baseUrl,
+      `/runs/${encodeURIComponent(runId)}/tasks`,
+      options
+    );
+  }
+
+  /**
+   * Fetch complete public task details and Passport verification.
+   * Redacts grading tests, reference patches, and solver internals.
+   * GET /api/runs/{runId}/tasks/{taskId}
+   */
+  async getTask(
+    runId: string,
+    taskId: string,
+    options?: RequestOptions
+  ): Promise<TaskResponse> {
+    return request<TaskResponse>(
+      this.baseUrl,
+      `/runs/${encodeURIComponent(runId)}/tasks/${encodeURIComponent(taskId)}`,
+      options
+    );
+  }
+
+  /**
+   * Compare two runs with task hash pairs and replay parity verification.
+   * GET /api/runs/{runA}/diff/{runB}
+   */
+  async compareRuns(
+    runA: string,
+    runB: string,
+    options?: RequestOptions
+  ): Promise<DiffResponse> {
+    return request<DiffResponse>(
+      this.baseUrl,
+      `/runs/${encodeURIComponent(runA)}/diff/${encodeURIComponent(runB)}`,
+      options
+    );
+  }
+
+  /**
+   * Fetch recorded G5 deduplication evidence for the run.
+   * Returns unavailable when structured evidence was not recorded.
+   * GET /api/runs/{runId}/diversity
+   */
+  async getDiversity(
+    runId: string,
+    options?: RequestOptions
+  ): Promise<DiversityResponse> {
+    return request<DiversityResponse>(
+      this.baseUrl,
+      `/runs/${encodeURIComponent(runId)}/diversity`,
+      options
+    );
+  }
+}
+
+// Default client instance for standard usage
+export const defaultClient = new TaskFactoryClient();
+
+export const listRuns = (options?: RequestOptions): Promise<RunsResponse> =>
+  defaultClient.listRuns(options);
+
+export const getRun = (runId: string, options?: RequestOptions): Promise<RunResponse> =>
+  defaultClient.getRun(runId, options);
+
+export const listTasks = (runId: string, options?: RequestOptions): Promise<TasksResponse> =>
+  defaultClient.listTasks(runId, options);
+
+export const getTask = (
+  runId: string,
+  taskId: string,
+  options?: RequestOptions
+): Promise<TaskResponse> => defaultClient.getTask(runId, taskId, options);
+
+export const compareRuns = (
+  runA: string,
+  runB: string,
+  options?: RequestOptions
+): Promise<DiffResponse> => defaultClient.compareRuns(runA, runB, options);
+
+export const getDiversity = (
+  runId: string,
+  options?: RequestOptions
+): Promise<DiversityResponse> => defaultClient.getDiversity(runId, options);

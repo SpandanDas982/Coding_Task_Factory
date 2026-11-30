@@ -180,22 +180,74 @@ class FileStore:
             else set()
         )
 
+        task_hashes: list[dict[str, str]] = []
         changed_tasks: list[str] = []
         for tid in sorted(ids_a & ids_b):
             tb_a = self.load_task(a, tid)
             tb_b = self.load_task(b, tid)
-            if hash_task_content(tb_a) != hash_task_content(tb_b):
+            hash_a = tb_a.content_hash or hash_task_content(tb_a)
+            hash_b = tb_b.content_hash or hash_task_content(tb_b)
+            task_hashes.append({"task_id": tid, "hash_a": hash_a, "hash_b": hash_b})
+            if hash_a != hash_b:
                 changed_tasks.append(tid)
+
+        added_tasks = sorted(ids_b - ids_a)
+        removed_tasks = sorted(ids_a - ids_b)
+
+        # Check replay lineage and verification evidence
+        manifest_a_path = self._run_dir(a) / "manifest.json"
+        manifest_b_path = self._run_dir(b) / "manifest.json"
+        man_a: dict[str, Any] = {}
+        man_b: dict[str, Any] = {}
+        if manifest_a_path.is_file() and not manifest_a_path.is_symlink():
+            try:
+                man_a = json.loads(manifest_a_path.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        if manifest_b_path.is_file() and not manifest_b_path.is_symlink():
+            try:
+                man_b = json.loads(manifest_b_path.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+
+        replay_parity = "unavailable"
+        if man_b.get("source_run_id") == a:
+            is_replay_pair = True
+            source_sum, replay_sum = sum_a, sum_b
+        elif man_a.get("source_run_id") == b:
+            is_replay_pair = True
+            source_sum, replay_sum = sum_b, sum_a
+        else:
+            is_replay_pair = False
+
+        if is_replay_pair:
+            has_mismatch = (
+                bool(replay_sum.blocked)
+                or replay_sum.errored > 0
+                or bool(replay_sum.errors)
+                or bool(changed_tasks)
+                or bool(added_tasks)
+                or bool(removed_tasks)
+                or any(p["hash_a"] != p["hash_b"] for p in task_hashes)
+            )
+            if has_mismatch:
+                replay_parity = "mismatch"
+            elif task_hashes and not source_sum.blocked and not replay_sum.blocked:
+                replay_parity = "matched"
+            else:
+                replay_parity = "unavailable"
 
         return DiffReport(
             run_a=a,
             run_b=b,
             details={
-                "added_tasks": sorted(ids_b - ids_a),
-                "removed_tasks": sorted(ids_a - ids_b),
+                "added_tasks": added_tasks,
+                "removed_tasks": removed_tasks,
                 "changed_tasks": changed_tasks,
                 "summary_a": sum_a.model_dump(mode="json"),
                 "summary_b": sum_b.model_dump(mode="json"),
+                "task_hashes": task_hashes,
+                "replay_parity": replay_parity,
             },
         )
 

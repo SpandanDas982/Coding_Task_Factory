@@ -219,6 +219,8 @@ class RunManifest(BaseModel):
     policy_version: str = "1.0"
     dependency_hash: str = ""
     call_journal_hash: str = ""
+    mode: str | None = None
+    source_run_id: str | None = None
 
 
 class RunSummary(BaseModel):
@@ -233,6 +235,13 @@ class RunSummary(BaseModel):
     sandbox_ops_used: int = 0
     tokens_used: int = 0
     errors: list[str] = Field(default_factory=list)
+    wall_time_s: float = 0.0
+    stage_durations: dict[str, float] = Field(default_factory=dict)
+    role_durations: dict[str, float] = Field(default_factory=dict)
+    role_tokens: dict[str, int] = Field(default_factory=dict)
+    sandbox_duration_s: float = 0.0
+    provider_time_s: float = 0.0
+    retry_time_s: float = 0.0
 
 
 class DiffReport(BaseModel):
