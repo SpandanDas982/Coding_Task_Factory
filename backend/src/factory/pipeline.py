@@ -160,6 +160,7 @@ class _RepoOverlaySandbox:
     def __init__(self, inner: SandboxRunner) -> None:
         self._inner = inner
         self.base_files: dict[str, str] = {}
+        self.repo_test_files: dict[str, str] = {}
 
     def run(
         self,
@@ -173,12 +174,16 @@ class _RepoOverlaySandbox:
         # route tests/ paths to trusted_tests while keeping source paths in overlay for B2 validation.
         source_overlay: dict[str, str] = {}
         trusted = {k: v for k, v in self.base_files.items() if k not in overlay.files}
+        has_overlay_tests = False
         for path, content in overlay.files.items():
             norm = path.replace("\\", "/")
             if norm.startswith("tests/") or norm.split("/")[-1].startswith("test_"):
                 trusted[path] = content
+                has_overlay_tests = True
             else:
                 source_overlay[path] = content
+        if not has_overlay_tests and (trusted_tests is None or not trusted_tests.files):
+            trusted.update(self.repo_test_files)
         if trusted_tests is not None:
             trusted.update(trusted_tests.files)
         return self._inner.run(
@@ -235,12 +240,28 @@ class _AnalyzerAdapter:
 
 
 class _ProposerAdapter:
-    def __init__(self, proposer: TaskProposer, task_type: Literal["A", "B"] = "B") -> None:
+    def __init__(
+        self,
+        proposer: TaskProposer,
+        task_type: Literal["A", "B"] = "B",
+        artifacts_dir: Path | None = None,
+    ) -> None:
         self._proposer = proposer
         self._task_type = task_type
+        self._artifacts_dir = artifacts_dir
 
     def propose(self, repo_spec: RepoSpec, candidates: list[Candidate], count: int) -> list[TaskIdea]:
-        return self._proposer.propose(candidates, self._task_type, count)
+        existing_titles: list[str] = []
+        if self._artifacts_dir and self._artifacts_dir.is_dir():
+            for p in self._artifacts_dir.glob("**/task.json"):
+                try:
+                    data = json.loads(p.read_text(encoding="utf-8"))
+                    t = data.get("idea", {}).get("title")
+                    if t:
+                        existing_titles.append(t)
+                except Exception:
+                    pass
+        return self._proposer.propose(candidates, self._task_type, count, existing_titles=existing_titles)
 
 
 class _WriterAdapter:
@@ -253,7 +274,15 @@ class _WriterAdapter:
             for rel in idea.target_files:
                 p = Path(repo_spec.local_path) / rel
                 if p.is_file():
-                    snippets.append(f"--- {rel} ---\n{p.read_text(encoding='utf-8')[:2000]}")
+                    content = p.read_text(encoding="utf-8")
+                    if idea.candidate and idea.candidate.file == rel:
+                        lines = content.splitlines()
+                        s = max(0, idea.candidate.start_line - 15)
+                        e = min(len(lines), idea.candidate.end_line + 25)
+                        snippet = "\n".join(lines[s:e])
+                        snippets.append(f"--- {rel} (target symbol {idea.candidate.symbol} lines {s+1}-{e}) ---\n{snippet}")
+                    else:
+                        snippets.append(f"--- {rel} ---\n{content[:8000]}")
         context_note = "\n".join(snippets)
         return self._writer.write(
             idea,
@@ -261,7 +290,13 @@ class _WriterAdapter:
             feedback=(
                 f"allowed_paths MUST only contain source files from target_files ({idea.target_files}). "
                 "Never include tests/ or pyproject.toml in allowed_paths or interface. "
-                "Preserve the exact existing function/class signatures and return types:\n"
+                "Preserve the exact existing function/class signatures, attribute names, and return types from the code. "
+                "If a requirement specifies an optional parameter or default value, the interface signature MUST include that default value (e.g. `name: str = ...`). "
+                "Never let requirements contradict the interface signature. "
+                "All requirements MUST be strictly implementable ONLY within allowed_paths and candidate symbol. "
+                "Do NOT require modifying classes or methods in other files outside allowed_paths. "
+                "Each edge_cases entry MUST explicitly state the exact input and expected outcome (e.g. 'X raises ValueError' or 'X is valid'). "
+                "Do not invent non-existent default constant names or imports:\n"
                 f"{context_note}"
             ),
         )
@@ -284,11 +319,17 @@ class _StubberAdapter:
     def build_stub_and_snapshot(self, spec: TaskSpec, repo_spec: RepoSpec) -> tuple[Patch, Snapshot]:
         source_files = _read_repo_files(repo_spec.local_path, include_tests=False)
         self.last_source_files = source_files
-        all_files = sorted(_read_repo_files(repo_spec.local_path, include_tests=True).keys())
-        hidden_paths = {p for p in all_files if p.startswith("tests/") or Path(p).name.startswith("test_")}
+        all_repo_files = _read_repo_files(repo_spec.local_path, include_tests=True)
+        all_files = sorted(all_repo_files.keys())
+        repo_test_files = {
+            p: c for p, c in all_repo_files.items()
+            if p.startswith("tests/") or Path(p).name.startswith("test_")
+        }
+        hidden_paths = set(repo_test_files.keys())
         if self._task_type == "A":
             hidden_paths.update(spec.allowed_paths)
         self._overlay_sandbox.base_files = source_files
+        self._overlay_sandbox.repo_test_files = repo_test_files
 
         stub_patch = self._stubber.make_stub_patch(
             spec,
@@ -327,9 +368,26 @@ class _SolverAdapter:
                 f"--- {p} ---\n{c}" for p, c in self._stubber.last_stub_patch.files.items()
             )
             symbols = ", ".join(s.name for s in spec.interface) or "the stubbed symbol"
+            req_text = "; ".join(f"{r.id}: {r.text}" for r in spec.requirements)
+            edge_text = "; ".join(spec.edge_cases) if spec.edge_cases else "none"
+            orig_note = ""
+            if self._stubber.last_source_files:
+                orig_parts = [
+                    f"--- Original {p} (reference for signatures and internal calls) ---\n{self._stubber.last_source_files[p]}"
+                    for p in spec.allowed_paths
+                    if p in self._stubber.last_source_files
+                ]
+                if orig_parts:
+                    orig_note = "\n" + "\n".join(orig_parts)
             feedback = (
                 f"Return the COMPLETE file preserving all existing imports, classes, and other functions "
-                f"while implementing {symbols}:\n{stub_text}"
+                f"while implementing {symbols}. Strictly adhere to all requirements ({req_text}) "
+                f"and edge cases ({edge_text}). "
+                f"If any requirement specifies an optional parameter or default behavior when an argument is omitted, "
+                f"ensure the signature in your implementation provides that default value. "
+                f"Ensure valid Python syntax with properly enclosed docstrings. "
+                f"Pay careful attention to original internal method calls and conventions:{orig_note}\n"
+                f"{stub_text}"
             )
         return self._solver.generate(idea, spec, snapshot, role=role, feedback=feedback)
 
@@ -348,6 +406,11 @@ class _TestGenAdapter:
                 "(for example 'tests/test_generated.py'). Never include source files under 'src/'. "
                 "Every test file MUST be valid standalone Python with all required imports "
                 "(e.g., `import pytest` and importing the target symbol from the package under `src`). "
+                "Do not import non-existent constants or symbols not present in the package. "
+                "If using storage classes like MemoryStorage, pass the class (e.g. storage=MemoryStorage), not an instance. "
+                "Test ONLY the public behaviors defined in the spec requirements. "
+                "In TinyDB, tables() only lists tables with written documents, and storage data is a dict keyed by doc_id (not a list). "
+                "Do NOT use @pytest.mark.parametrize; write explicit individual test functions so each test has an exact 1:1 test_id. "
                 "Use `pytest.approx` for float comparisons."
             ),
         )
@@ -359,12 +422,20 @@ class _TestGenAdapter:
             return suite
         first_file = sorted(suite.files.keys())[0].replace("\\", "/")
         module_prefix = first_file[:-3].replace("/", ".") if first_file.endswith(".py") else first_file.replace("/", ".")
-        normalized_ids = [
-            tid if "::" in tid else f"{module_prefix}::{tid}"
-            for tid in suite.test_ids
-        ]
+
+        def _clean_tid(tid: str) -> str:
+            if "::" in tid:
+                pfx, name = tid.split("::", 1)
+                pfx = pfx.replace("\\", "/")
+                if pfx.endswith(".py"):
+                    pfx = pfx[:-3]
+                pfx = pfx.replace("/", ".")
+                return f"{pfx}::{name}"
+            return f"{module_prefix}::{tid}"
+
+        normalized_ids = [_clean_tid(tid) for tid in suite.test_ids]
         normalized_map = {
-            req: [tid if "::" in tid else f"{module_prefix}::{tid}" for tid in tids]
+            req: [_clean_tid(tid) for tid in tids]
             for req, tids in suite.requirement_map.items()
         }
         return suite.model_copy(update={"test_ids": normalized_ids, "requirement_map": normalized_map})
@@ -430,6 +501,17 @@ class _GatesAdapter:
                 f"--- {p} ---\n{c}" for p, c in (active_bundle.stub_patch.files if active_bundle.stub_patch else {}).items()
             )
             symbols = ", ".join(s.name for s in active_bundle.spec.interface) or "the target symbol"
+            req_text = "; ".join(f"{r.id}: {r.text}" for r in active_bundle.spec.requirements)
+            edge_text = "; ".join(active_bundle.spec.edge_cases) if active_bundle.spec.edge_cases else "none"
+            orig_note = ""
+            if self._stubber.last_source_files:
+                orig_parts = [
+                    f"--- Original {p} (reference for signatures and internal calls) ---\n{self._stubber.last_source_files[p]}"
+                    for p in active_bundle.spec.allowed_paths
+                    if p in self._stubber.last_source_files
+                ]
+                if orig_parts:
+                    orig_note = "\n" + "\n".join(orig_parts)
             second_patch = self._solver.generate(
                 active_bundle.idea,
                 active_bundle.spec,
@@ -437,7 +519,12 @@ class _GatesAdapter:
                 role="SOLVER_B",
                 feedback=(
                     f"Return the COMPLETE file preserving all existing imports, classes, and other functions "
-                    f"while implementing {symbols}:\n"
+                    f"while implementing {symbols}. Strictly adhere to all requirements ({req_text}) "
+                    f"and edge cases ({edge_text}). "
+                    f"If any requirement specifies an optional parameter or default behavior when an argument is omitted, "
+                    f"ensure the signature in your implementation provides that default value. "
+                    f"Ensure valid Python syntax with properly enclosed docstrings. "
+                    f"Pay careful attention to original internal method calls and conventions:{orig_note}\n"
                     f"{stub_text}"
                 ),
             )
@@ -551,7 +638,7 @@ def run_pipeline(
         config=config,
         ingestor=_IngestorAdapter(RepoIngestor(trusted_sandbox), resolved_image, test_cmd, provider),
         analyzer=_AnalyzerAdapter(CodeAnalyzer(trusted_sandbox), trusted_sandbox, task_type=config.task_type),
-        proposer=_ProposerAdapter(TaskProposer(llm), task_type=config.task_type),
+        proposer=_ProposerAdapter(TaskProposer(llm), task_type=config.task_type, artifacts_dir=artifacts_dir),
         writer=_WriterAdapter(SpecWriter(llm)),
         stubber=stubber_adapter,
         solver=_SolverAdapter(solver_gen, stubber_adapter),

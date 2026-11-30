@@ -129,6 +129,8 @@ class TaskProposer:
                     "Propose grounded Type B Python coding tasks. "
                     "target_files MUST only contain non-test source files from candidates "
                     "(never include tests/ or protected config files). "
+                    "Each idea MUST be fully implementable by modifying ONLY the candidate's target_files. "
+                    "Do not propose features that require modifying files outside target_files or altering external classes. "
                     "Return JSON matching {'ideas': [TaskIdea...]}."
                 ),
             },

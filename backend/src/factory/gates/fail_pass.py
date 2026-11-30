@@ -26,6 +26,33 @@ def _is_behavioral_failure(res: SandboxResult) -> bool:
     return True
 
 
+def _test_outcome(tests_dict: dict[str, str], expected_id: str) -> str | None:
+    def _norm(tid: str) -> str:
+        if "::" in tid:
+            p, n = tid.split("::", 1)
+            p = p.replace("\\", "/")
+            if p.endswith(".py"):
+                p = p[:-3]
+            p = p.replace("/", ".")
+            return f"{p}::{n}"
+        return tid
+
+    norm_eid = _norm(expected_id)
+    norm_dict = {_norm(k): v for k, v in tests_dict.items()}
+    if norm_eid in norm_dict:
+        return norm_dict[norm_eid]
+    matches = [v for k, v in norm_dict.items() if k.split("[", 1)[0] == norm_eid]
+    if matches:
+        if any(v == "failed" for v in matches):
+            return "failed"
+        if any(v == "error" for v in matches):
+            return "error"
+        if all(v == "passed" for v in matches):
+            return "passed"
+        return matches[0]
+    return None
+
+
 def _reference_passed_with_evidence(res: SandboxResult, expected_ids: list[str]) -> bool:
     """Return True when reference exited 0 and collected passing test evidence."""
     if res.exit_code != 0:
@@ -35,7 +62,7 @@ def _reference_passed_with_evidence(res: SandboxResult, expected_ids: list[str])
     if res.tests:
         if any(v != "passed" for v in res.tests.values()):
             return False
-        if expected_ids and not all(res.tests.get(tid) == "passed" for tid in expected_ids):
+        if expected_ids and not all(_test_outcome(res.tests, tid) == "passed" for tid in expected_ids):
             return False
     return True
 
@@ -81,11 +108,17 @@ class FailPassGate:
         if outcome:
             return outcome
         if not _reference_passed_with_evidence(ref_res, bundle.tests.test_ids):
+            failed = [k for k, v in (ref_res.tests or {}).items() if v != "passed"]
+            detail_msg = f"Reference exited with code {ref_res.exit_code}."
+            if failed:
+                detail_msg += f" Failing tests: {sorted(failed)}."
+            elif not ref_res.tests and not ref_res.actual_test_ids:
+                detail_msg += " No test evidence collected."
             return GateResult(
                 gate=self.name,
                 verdict="fail",
                 reason_code="G1_REFERENCE_FAILED",
-                detail=f"Reference exited with code {ref_res.exit_code} or lacked passing test evidence.",
+                detail=detail_msg,
                 attempt_number=ctx.attempt_number,
             )
 

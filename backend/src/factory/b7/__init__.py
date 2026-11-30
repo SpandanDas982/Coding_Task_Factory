@@ -96,8 +96,11 @@ class SolutionGenerator:
                 ),
             },
         ]
-        result = self._llm.complete(role, messages, schema=Patch)
-        patch = _parse_patch(result.content, result.parsed)
+        for _ in range(2):
+            result = self._llm.complete(role, messages, schema=Patch)
+            patch = _parse_patch(result.content, result.parsed)
+            if patch.files:
+                break
         if not patch.files:
             raise SchemaValidationError("Generated Patch must not be empty")
         validate_patch_paths(patch, allowlist=spec.allowed_paths)

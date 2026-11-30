@@ -137,9 +137,14 @@ class EvalHarness:
 
         expected = set(sb_res.expected_test_ids or bundle.tests.test_ids)
         actual = set(sb_res.actual_test_ids or sb_res.tests.keys())
-        all_expected_ran = bool(expected) and expected.issubset(actual)
+        actual_bases = {tid.split("[", 1)[0] for tid in actual}
+        all_expected_ran = bool(expected) and all(
+            eid in actual or eid.split("[", 1)[0] in actual_bases for eid in expected
+        )
         no_skipped_expected = all(
-            sb_res.tests.get(tid) in (None, "passed") for tid in expected
+            sb_res.tests.get(tid) in (None, "passed")
+            for tid in actual
+            if any(tid == eid or tid.split("[", 1)[0] == eid for eid in expected)
         )
         resolved = sb_res.exit_code == 0 and all_expected_ran and no_skipped_expected
 

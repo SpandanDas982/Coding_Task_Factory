@@ -706,4 +706,39 @@ def test_cli_config_image_tag_overrides_contree_image_env(tmp_path: Path, monkey
     assert captured["image_tag"] == "9dd84764-88b4-46d6-aab1-4748125e9647"
 
 
+def test_parameterized_test_names_not_flagged_as_grading_tamper() -> None:
+    from factory.b0.schemas import SandboxResult, TestSuite
+    from factory.gates.base import GateContext, run_sandbox_tests
+    from factory.gates.fail_pass import _reference_passed_with_evidence
+
+    # Verify that parameterized tests [param] match base expected_id
+    tests = TestSuite(
+        files={"tests/test_foo.py": "def test_bar(): pass"},
+        test_ids=["tests.test_foo::test_param"],
+    )
+
+    class FakeCtx:
+        image = "img"
+        test_cmd = "pytest"
+        timeout_s = 30.0
+
+        class bundle:
+            spec = None
+
+        class sandbox:
+            @staticmethod
+            def run(image, overlay, cmd, timeout_s):
+                return SandboxResult(
+                    exit_code=0,
+                    tests={"tests.test_foo::test_param[case1]": "passed"},
+                    actual_test_ids=["tests.test_foo::test_param[case1]"],
+                )
+
+    sb_res = run_sandbox_tests(FakeCtx(), Patch(files={}), tests)
+    assert sb_res.termination_status != "blocked"
+    assert "GRADING_TAMPER_DETECTED" not in (sb_res.stderr_tail or "")
+    assert _reference_passed_with_evidence(sb_res, tests.test_ids) is True
+
+
+
 
