@@ -5,8 +5,9 @@ Strictly matches API.md Section 3 contract and TypeScript wire shapes.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 TaskType = Literal["A", "B"]
 TaskOutcome = Literal["accepted", "rejected", "errored", "unknown"]
@@ -56,11 +57,72 @@ class RunManifest(BaseModel):
     source_run_id: str | None = None
 
 
+RunJobStatus = Literal["queued", "running", "completed", "failed"]
+
+_GITHUB_REPO_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+_FULL_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+
+
+class CreateRunRequest(BaseModel):
+    """Request payload for POST /runs."""
+    model_config = ConfigDict(extra="forbid")
+    repo_url: str
+    repo_sha: str
+    task_type: TaskType = "B"
+    tasks: int = Field(default=1, ge=1, le=5)
+    idempotency_key: str | None = Field(default=None, max_length=128)
+
+    @field_validator("repo_url")
+    @classmethod
+    def _validate_repo_url(cls, value: str) -> str:
+        v = value.strip()
+        m = _GITHUB_REPO_RE.fullmatch(v)
+        if not m:
+            raise ValueError("repo_url must be a public https://github.com/<owner>/<repo> URL")
+        owner, repo = m.group(1), m.group(2)
+        if owner in (".", "..") or repo in (".", ".."):
+            raise ValueError("repo_url contains invalid path segment")
+        return v
+
+    @field_validator("repo_sha")
+    @classmethod
+    def _validate_repo_sha(cls, value: str) -> str:
+        v = value.strip().lower()
+        if not _FULL_SHA_RE.fullmatch(v):
+            raise ValueError("repo_sha must be a full 40-character hexadecimal commit SHA")
+        return v
+
+
+class RunJobState(BaseModel):
+    """Persisted background job state for a dashboard-initiated run."""
+    model_config = ConfigDict(extra="ignore")
+    run_id: str
+    status: RunJobStatus
+    repo_url: str
+    repo_sha: str
+    task_type: TaskType
+    tasks: int
+    worker_pid: int | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
+    error: str | None = None
+    idempotency_key: str | None = None
+
+
+class CreateRunResponse(BaseModel):
+    """Response envelope for POST /runs."""
+    model_config = ConfigDict(extra="ignore")
+    run_id: str
+    status: RunJobStatus
+    deduplicated: bool = False
+
+
 class RunResponse(BaseModel):
     """Response envelope for GET /runs/{run_id}."""
     model_config = ConfigDict(extra="ignore")
     summary: RunSummary
     manifest: RunManifest | None = None
+    job: RunJobState | None = None
 
 
 class TaskRow(BaseModel):

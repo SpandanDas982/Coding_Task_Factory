@@ -1,0 +1,438 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Runs — Task Factory</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#090A10',
+        'on-background': '#FFFFFF',
+        'surface': '#11131C',
+        'on-surface': '#FFFFFF',
+        'on-surface-muted': '#A1A8BD',
+        'surface-well': '#181B26',
+        'on-surface-well': '#FFFFFF',
+        'surface-hover': '#1F2433',
+        'on-surface-hover': '#FFFFFF',
+        'primary': '#2F6BFF',
+        'on-primary': '#060606',
+        'primary-light': '#779EFF',
+        'link': '#AFC4FF',
+        'accent': '#FF7A1A',
+        'on-accent': '#0A0F0D',
+        'success': '#6DAE91',
+        'warning': '#CC9C55',
+        'error': '#E08897',
+        'info': '#75A5CC',
+        'chart-lavender': '#AA99B8',
+        'chart-ice': '#F3F6FF',
+        'chart-peach': '#FFAF76',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'sidebar': '240px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-surface">
+  <div class="min-h-[1024px] w-full flex bg-background text-on-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Fixed 240px Left Sidebar (Identical App Shell) -->
+    <aside class="w-sidebar shrink-0 min-h-[1024px] bg-surface border-r border-white/10 flex flex-col justify-between sticky top-0 self-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <!-- Brand Logo -->
+        <div class="h-2xl px-lg flex items-center border-b border-white/10 py-lg">
+          <div class="flex items-center gap-sm">
+            <span class="w-sm h-sm bg-primary inline-block" aria-hidden="true"></span>
+            <span class="font-headline text-headline-md text-on-surface tracking-tight" data-design-text-token="headline-md">Task Factory</span>
+          </div>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Main navigation" class="p-md flex flex-col gap-xs">
+          <a href="#runs" aria-current="page" class="flex items-center gap-md px-md py-sm bg-primary text-on-primary border border-primary rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">play_circle</span>
+            <span data-design-text-token="label-md">Runs</span>
+          </a>
+          <a href="#tasks" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">checklist</span>
+            <span data-design-text-token="label-md">Tasks</span>
+          </a>
+          <a href="#diversity" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">hub</span>
+            <span data-design-text-token="label-md">Diversity</span>
+          </a>
+          <a href="#compare" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">compare_arrows</span>
+            <span data-design-text-token="label-md">Compare</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Status Label -->
+      <div class="p-lg border-t border-white/10">
+        <div class="flex items-center justify-between bg-surface-well border border-white/10 px-md py-sm rounded-md">
+          <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">LLM mode: live</span>
+          <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">bolt</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Sticky Top Page Header -->
+      <header class="sticky top-0 z-10 bg-background border-b border-white/10 px-xl py-lg flex items-center justify-between gap-lg">
+        <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Runs</h1>
+
+        <div class="flex items-center gap-md shrink-0">
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm bg-accent text-on-accent border border-accent px-lg py-sm rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-chart-peach focus-visible:outline focus-visible:outline-1 focus-visible:outline-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+            <span data-design-text-token="label-md">New run</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <main class="flex-1 p-xl flex flex-col gap-xl max-w-full">
+
+        <!-- Runs Table Card -->
+        <section aria-label="All generation runs" class="w-full">
+          <!-- COMPONENT: card-outlined -->
+          <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-surface border border-white/10 rounded-md p-lg flex flex-col gap-lg">
+            <!-- COMPONENT: table-standard -->
+            <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="w-full overflow-x-auto border border-white/10 rounded-md">
+              <table class="w-full border-collapse text-left">
+                <thead class="bg-surface-well border-b border-white/10">
+                  <tr>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted">
+                      <span data-design-text-token="label-sm">Run ID</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted">
+                      <span data-design-text-token="label-sm">Repo / SHA</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted">
+                      <span data-design-text-token="label-sm">Created</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted">
+                      <span data-design-text-token="label-sm">Mode</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted text-right">
+                      <span data-design-text-token="label-sm">Accepted</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted">
+                      <span data-design-text-token="label-sm">Acceptance rate</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted text-right">
+                      <span data-design-text-token="label-sm">Tokens</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted">
+                      <span data-design-text-token="label-sm">Manifest hash</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-white/10 bg-surface">
+                  <!-- Row 1 -->
+                  <tr onclick="window.location.href=&#39;../run-detail/RunDetail.html&#39;" class="cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-mono text-mono-sm text-primary-light">
+                      <a href="../run-detail/RunDetail.html" class="hover:underline" data-design-text-token="mono-sm">run_2026-11-27_a</a>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface">
+                      <span data-design-text-token="mono-sm">tinydb @ 3f9c1a2</span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted tabular-nums">
+                      <span data-design-text-token="mono-sm">2026-11-27 14:22</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <!-- COMPONENT: badge-success -->
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                        <span class="material-symbols-outlined text-label-md" aria-hidden="true">bolt</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">live</span>
+                      </span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">14 / 24</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <div class="flex items-center gap-md">
+                        <div class="w-24 bg-surface-well border border-white/10 h-sm shrink-0">
+                          <div class="bg-primary-light h-full w-7/12"></div>
+                        </div>
+                        <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">58.3%</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">1.2M</span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted">
+                      <span data-design-text-token="mono-sm">sha256:9f84b2c...</span>
+                    </td>
+                  </tr>
+
+                  <!-- Row 2 -->
+                  <tr onclick="window.location.href=&#39;../run-detail/RunDetail.html&#39;" class="cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-mono text-mono-sm text-primary-light">
+                      <a href="../run-detail/RunDetail.html" class="hover:underline" data-design-text-token="mono-sm">run_2026-11-26_c</a>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface">
+                      <span data-design-text-token="mono-sm">httpx @ 8a14d09</span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted tabular-nums">
+                      <span data-design-text-token="mono-sm">2026-11-26 19:05</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <!-- COMPONENT: badge-info -->
+                      <span data-component-id="badge-info" data-component-type="badge" data-component-variant="info" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-info/40 text-info rounded-md">
+                        <span class="material-symbols-outlined text-label-md" aria-hidden="true">replay</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">replay</span>
+                      </span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">24 / 32</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <div class="flex items-center gap-md">
+                        <div class="w-24 bg-surface-well border border-white/10 h-sm shrink-0">
+                          <div class="bg-primary-light h-full w-3/4"></div>
+                        </div>
+                        <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">75.0%</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">1.8M</span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted">
+                      <span data-design-text-token="mono-sm">sha256:4c21e7a...</span>
+                    </td>
+                  </tr>
+
+                  <!-- Row 3 -->
+                  <tr onclick="window.location.href=&#39;../run-detail/RunDetail.html&#39;" class="cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-mono text-mono-sm text-primary-light">
+                      <a href="../run-detail/RunDetail.html" class="hover:underline" data-design-text-token="mono-sm">run_2026-11-26_b</a>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface">
+                      <span data-design-text-token="mono-sm">pydantic @ e72b51f</span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted tabular-nums">
+                      <span data-design-text-token="mono-sm">2026-11-26 11:48</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <!-- COMPONENT: badge-success -->
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                        <span class="material-symbols-outlined text-label-md" aria-hidden="true">bolt</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">live</span>
+                      </span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">16 / 40</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <div class="flex items-center gap-md">
+                        <div class="w-24 bg-surface-well border border-white/10 h-sm shrink-0">
+                          <div class="bg-primary-light h-full w-2/5"></div>
+                        </div>
+                        <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">40.0%</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">2.4M</span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted">
+                      <span data-design-text-token="mono-sm">sha256:d19a03b...</span>
+                    </td>
+                  </tr>
+
+                  <!-- Row 4 -->
+                  <tr onclick="window.location.href=&#39;../run-detail/RunDetail.html&#39;" class="cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-mono text-mono-sm text-primary-light">
+                      <a href="../run-detail/RunDetail.html" class="hover:underline" data-design-text-token="mono-sm">run_2026-11-25_a</a>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface">
+                      <span data-design-text-token="mono-sm">pytest @ 1094c8e</span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted tabular-nums">
+                      <span data-design-text-token="mono-sm">2026-11-25 16:30</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <!-- COMPONENT: badge-success -->
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                        <span class="material-symbols-outlined text-label-md" aria-hidden="true">bolt</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">live</span>
+                      </span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">18 / 28</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <div class="flex items-center gap-md">
+                        <div class="w-24 bg-surface-well border border-white/10 h-sm shrink-0">
+                          <div class="bg-primary-light h-full w-2/3"></div>
+                        </div>
+                        <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">64.3%</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">1.5M</span>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted">
+                      <span data-design-text-token="mono-sm">sha256:7b50f12...</span>
+                    </td>
+                  </tr>
+
+                  <!-- Row 5 -->
+                  <tr onclick="window.location.href=&#39;../run-detail/RunDetail.html&#39;" class="cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-mono text-mono-sm text-primary-light">
+                      <a href="../run-detail/RunDetail.html" class="hover:underline" data-design-text-token="mono-sm">run_2026-11-24_d</a>
+                    </td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface">
+                      <span data-design-text-token="mono-sm">click @ 55d2e90</span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted tabular-nums">
+                      <span data-design-text-token="mono-sm">2026-11-24 21:14</span>
+                    </td>
+                    <td class="px-lg py-md">
+                      <!-- COMPONENT: badge-info -->
+                      <span data-component-id="badge-info" data-component-type="badge" data-component-variant="info" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-info/40 text-info rounded-md">
+                        <span class="material-symbols-outlined text-label-md" aria-hidden="true">replay</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">replay</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">12 / 16</span>
+                    </td>
+                    <td class="px-lg py-md">
+                      <div class="flex items-center gap-md">
+                        <div class="w-24 bg-surface-well border border-white/10 h-sm shrink-0">
+                          <div class="bg-primary-light h-full w-3/4"></div>
+                        </div>
+                        <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">75.0%</span>
+                      </div>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">890k</span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted">
+                      <span data-design-text-token="mono-sm">sha256:0e88c4d...</span>
+                    </td>
+                  </tr>
+
+                  <!-- Row 6 -->
+                  <tr onclick="window.location.href=&#39;../run-detail/RunDetail.html&#39;" class="cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light">
+                      <a href="../run-detail/RunDetail.html" class="hover:underline" data-design-text-token="mono-sm">run_2026-11-24_a</a>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface">
+                      <span data-design-text-token="mono-sm">tinydb @ 2a7b9c4</span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted tabular-nums">
+                      <span data-design-text-token="mono-sm">2026-11-24 09:02</span>
+                    </td>
+                    <td class="px-lg py-md">
+                      <!-- COMPONENT: badge-success -->
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                        <span class="material-symbols-outlined text-label-md" aria-hidden="true">bolt</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">live</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">10 / 24</span>
+                    </td>
+                    <td class="px-lg py-md">
+                      <div class="flex items-center gap-md">
+                        <div class="w-24 bg-surface-well border border-white/10 h-sm shrink-0">
+                          <div class="bg-primary-light h-full w-5/12"></div>
+                        </div>
+                        <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">41.7%</span>
+                      </div>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums">
+                      <span data-design-text-token="mono-sm">1.1M</span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted">
+                      <span data-design-text-token="mono-sm">sha256:6a33d9f...</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

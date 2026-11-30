@@ -42,9 +42,39 @@ export interface RunManifest {
   source_run_id: string | null
 }
 
+export type RunJobStatus = 'queued' | 'running' | 'completed' | 'failed'
+
+export interface CreateRunRequest {
+  repo_url: string
+  repo_sha: string
+  task_type: TaskType
+  tasks: number
+  idempotency_key?: string
+}
+
+export interface CreateRunResponse {
+  run_id: string
+  status: RunJobStatus
+  deduplicated: boolean
+}
+
+export interface RunJobState {
+  run_id: string
+  status: RunJobStatus
+  repo_url: string
+  repo_sha: string
+  task_type: TaskType
+  tasks: number
+  worker_pid?: number | null
+  started_at?: string | null
+  finished_at?: string | null
+  error?: string | null
+}
+
 export interface RunResponse {
   summary: RunSummary
   manifest: RunManifest | null
+  job?: RunJobState | null
 }
 
 export interface TaskRow {

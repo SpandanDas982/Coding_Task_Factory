@@ -1,0 +1,521 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Run Detail (Light) — Task Factory</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#E6EDFF',
+        'on-background': '#090A10',
+        'surface': '#FAFCFF',
+        'on-surface': '#090A10',
+        'on-surface-muted': '#4B5263',
+        'surface-well': '#D6E2FF',
+        'on-surface-well': '#090A10',
+        'surface-hover': '#C5D7FF',
+        'on-surface-hover': '#090A10',
+        'border-subtle': '#B8C7E8',
+        'primary': '#2F6BFF',
+        'on-primary': '#060606',
+        'primary-light': '#1E4EC2',
+        'accent': '#FF7A1A',
+        'on-accent': '#0A0F0D',
+        'success': '#2E8A62',
+        'warning': '#B97816',
+        'error': '#CB3851',
+        'info': '#397EB6',
+        'chart-lavender': '#95728F',
+        'chart-ice': '#090D1B',
+        'chart-peach': '#AB5211',
+        'chart-sky': '#5B8BFF',
+        'chart-espresso': '#492307',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'sidebar': '240px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-primary">
+  <div class="min-h-[1024px] w-full flex bg-background text-on-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Fixed 240px Left Sidebar -->
+    <aside class="w-sidebar shrink-0 min-h-[1024px] bg-surface-well border-r border-border-subtle flex flex-col justify-between sticky top-0 self-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <!-- Brand Logo -->
+        <div class="h-2xl px-lg flex items-center border-b border-border-subtle py-lg">
+          <div class="flex items-center gap-sm">
+            <span class="w-sm h-sm bg-primary inline-block rounded-sm" aria-hidden="true"></span>
+            <span class="font-headline text-headline-md text-on-surface tracking-tight" data-design-text-token="headline-md">Task Factory</span>
+          </div>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Main navigation" class="p-md flex flex-col gap-xs">
+          <a href="#runs" aria-current="page" class="flex items-center gap-md px-md py-sm bg-primary text-on-primary border border-primary rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">play_circle</span>
+            <span data-design-text-token="label-md">Runs</span>
+          </a>
+          <a href="#tasks" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">checklist</span>
+            <span data-design-text-token="label-md">Tasks</span>
+          </a>
+          <a href="#diversity" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">hub</span>
+            <span data-design-text-token="label-md">Diversity</span>
+          </a>
+          <a href="#compare" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">compare_arrows</span>
+            <span data-design-text-token="label-md">Compare</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Status Label -->
+      <div class="p-lg border-t border-border-subtle">
+        <div class="flex items-center justify-between bg-background border border-border-subtle px-md py-sm rounded-md">
+          <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">LLM mode: live</span>
+          <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">bolt</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Sticky Top Page Header -->
+      <header class="sticky top-0 z-10 bg-background border-b border-border-subtle px-xl py-lg flex items-center justify-between gap-lg">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-sm min-w-0">
+          <a href="#runs" class="font-label text-label-lg text-on-surface-muted hover:text-primary-light transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Runs</a>
+          <span class="font-mono text-mono-md text-on-surface-muted" aria-hidden="true">/</span>
+          <h1 class="font-mono text-mono-md text-on-surface truncate" data-design-text-token="mono-md">run_2026-11-27_a</h1>
+        </nav>
+
+        <div class="flex items-center gap-md shrink-0">
+          <!-- COMPONENT: button-secondary -->
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-sm bg-surface text-primary-light border border-primary px-lg py-sm rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-well focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">download</span>
+            <span data-design-text-token="label-md">Export report</span>
+          </button>
+
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm bg-accent text-on-accent border border-accent px-lg py-sm rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-chart-peach focus-visible:outline focus-visible:outline-1 focus-visible:outline-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">replay</span>
+            <span data-design-text-token="label-md">Replay run</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <main class="flex-1 p-xl flex flex-col gap-xl max-w-full">
+
+        <!-- Monospace Subheader -->
+        <div class="flex items-center justify-between bg-surface-well border border-border-subtle px-lg py-md rounded-md">
+          <p class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">
+            repo <span class="text-on-surface">tinydb</span> @ <span class="text-primary-light">3f9c1a2</span>, 2 task types, 3 retries max
+          </p>
+          <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">2026-11-27 14:22 UTC</span>
+        </div>
+
+        <!-- Row of 4 Stat Cards -->
+        <section aria-label="Run summary metrics" class="grid grid-cols-4 gap-lg items-stretch">
+          <article data-component-id="card-stat" data-component-type="card" data-component-variant="stat" class="h-full bg-surface border border-border-subtle rounded-md p-lg flex flex-col justify-between gap-sm">
+            <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Proposed</span>
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-display text-display-md text-on-surface tabular-nums" data-design-text-token="display-md">24</span>
+              <span class="inline-flex items-center gap-xs font-label text-label-sm text-on-surface">
+                <span class="material-symbols-outlined text-label-md text-info" aria-hidden="true">layers</span>
+                <span data-design-text-token="label-sm">Total</span>
+              </span>
+            </div>
+          </article>
+
+          <article data-component-id="card-stat" data-component-type="card" data-component-variant="stat" class="h-full bg-surface border border-border-subtle rounded-md p-lg flex flex-col justify-between gap-sm">
+            <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Accepted</span>
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-display text-display-md text-success tabular-nums" data-design-text-token="display-md">14</span>
+              <span class="inline-flex items-center gap-xs font-label text-label-sm text-on-surface">
+                <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">check_circle</span>
+                <span class="tabular-nums" data-design-text-token="label-sm">58.3%</span>
+              </span>
+            </div>
+          </article>
+
+          <article data-component-id="card-stat" data-component-type="card" data-component-variant="stat" class="h-full bg-surface border border-border-subtle rounded-md p-lg flex flex-col justify-between gap-sm">
+            <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Rejected</span>
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-display text-display-md text-error tabular-nums" data-design-text-token="display-md">10</span>
+              <span class="inline-flex items-center gap-xs font-label text-label-sm text-on-surface">
+                <span class="material-symbols-outlined text-label-md text-error" aria-hidden="true">cancel</span>
+                <span class="tabular-nums" data-design-text-token="label-sm">41.7%</span>
+              </span>
+            </div>
+          </article>
+
+          <article data-component-id="card-stat" data-component-type="card" data-component-variant="stat" class="h-full bg-surface border border-border-subtle rounded-md p-lg flex flex-col justify-between gap-sm">
+            <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Tokens used</span>
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-display text-display-md text-on-surface tabular-nums" data-design-text-token="display-md">1.2M</span>
+              <span class="inline-flex items-center gap-xs font-mono text-mono-sm text-on-surface-muted">
+                <span data-design-text-token="mono-sm">50k/task</span>
+              </span>
+            </div>
+          </article>
+        </section>
+
+        <!-- Middle Row: Funnel (2/3) + Rejections by reason code (1/3) -->
+        <section aria-label="Validation pipeline breakdown" class="grid grid-cols-12 gap-lg items-stretch">
+
+          <!-- Left 2/3: Funnel Card -->
+          <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="col-span-8 h-full bg-surface-well border border-border-subtle rounded-md p-lg flex flex-col gap-lg">
+            <header class="flex items-center justify-between border-b border-border-subtle pb-md">
+              <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Funnel</h2>
+              <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">4 stages · 58.3% yield</span>
+            </header>
+
+            <div class="flex flex-col gap-lg justify-center flex-1">
+              <div class="grid grid-cols-12 items-center gap-md">
+                <span class="col-span-3 font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Proposed</span>
+                <div class="col-span-8 bg-background border border-border-subtle h-xl flex items-center rounded-sm overflow-hidden">
+                  <div class="bg-primary h-full w-full"></div>
+                </div>
+                <span class="col-span-1 font-mono text-mono-md text-on-surface text-right tabular-nums" data-design-text-token="mono-md">24</span>
+              </div>
+
+              <div class="grid grid-cols-12 items-center gap-md">
+                <span class="col-span-3 font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Passed cheap gates</span>
+                <div class="col-span-8 bg-background border border-border-subtle h-xl flex items-center rounded-sm overflow-hidden">
+                  <div class="bg-primary h-full w-5/6"></div>
+                </div>
+                <span class="col-span-1 font-mono text-mono-md text-on-surface text-right tabular-nums" data-design-text-token="mono-md">20</span>
+              </div>
+
+              <div class="grid grid-cols-12 items-center gap-md">
+                <span class="col-span-3 font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Passed LLM gates</span>
+                <div class="col-span-8 bg-background border border-border-subtle h-xl flex items-center rounded-sm overflow-hidden">
+                  <div class="bg-chart-sky h-full w-7/12"></div>
+                </div>
+                <span class="col-span-1 font-mono text-mono-md text-on-surface text-right tabular-nums" data-design-text-token="mono-md">14</span>
+              </div>
+
+              <div class="grid grid-cols-12 items-center gap-md">
+                <span class="col-span-3 font-body text-body-sm text-on-surface" data-design-text-token="body-sm">Accepted</span>
+                <div class="col-span-8 bg-background border border-border-subtle h-xl flex items-center rounded-sm overflow-hidden">
+                  <div class="bg-chart-sky h-full w-7/12"></div>
+                </div>
+                <span class="col-span-1 font-mono text-mono-md text-primary-light text-right tabular-nums" data-design-text-token="mono-md">14</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right 1/3: Rejections by reason code -->
+          <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="col-span-4 h-full bg-surface-well border border-border-subtle rounded-md p-lg flex flex-col gap-lg">
+            <header class="flex items-center justify-between border-b border-border-subtle pb-md">
+              <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Rejections by reason code</h2>
+              <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">10 total</span>
+            </header>
+
+            <div class="flex flex-col gap-md justify-center flex-1">
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between gap-sm">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G4_UNSPECIFIED_ASSERTION</span>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">3</span>
+                </div>
+                <div class="w-full bg-background border border-border-subtle h-sm rounded-sm overflow-hidden">
+                  <div class="bg-error h-full w-full"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between gap-sm">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G6_SECOND_SOLUTION_FAILS</span>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">3</span>
+                </div>
+                <div class="w-full bg-background border border-border-subtle h-sm rounded-sm overflow-hidden">
+                  <div class="bg-error h-full w-full"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between gap-sm">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G1_PASSES_WITHOUT_PATCH</span>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">2</span>
+                </div>
+                <div class="w-full bg-background border border-border-subtle h-sm rounded-sm overflow-hidden">
+                  <div class="bg-chart-lavender h-full w-2/3"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between gap-sm">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G7_DUPLICATE</span>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">1</span>
+                </div>
+                <div class="w-full bg-background border border-border-subtle h-sm rounded-sm overflow-hidden">
+                  <div class="bg-warning h-full w-1/3"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between gap-sm">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G3_FLAKY</span>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">1</span>
+                </div>
+                <div class="w-full bg-background border border-border-subtle h-sm rounded-sm overflow-hidden">
+                  <div class="bg-warning h-full w-1/3"></div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Bottom: Full-Width Tasks Card with Filters and Table -->
+        <section aria-label="Generated tasks" class="w-full">
+          <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-surface-well border border-border-subtle rounded-md p-lg flex flex-col gap-lg">
+            <header class="flex flex-wrap items-center justify-between gap-lg">
+              <div class="flex items-baseline gap-md">
+                <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Tasks</h2>
+                <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">8 shown</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-md">
+                <label data-component-id="select-native" data-component-type="select" data-component-variant="native" class="inline-flex items-center gap-sm">
+                  <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Type</span>
+                  <select class="bg-surface text-on-surface border border-border-subtle rounded-md px-md py-sm font-body text-body-sm focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <option value="all" data-design-text-token="body-sm">All types</option>
+                    <option value="A restore" data-design-text-token="body-sm">A restore</option>
+                    <option value="B feature" data-design-text-token="body-sm">B feature</option>
+                  </select>
+                </label>
+
+                <label data-component-id="select-native" data-component-type="select" data-component-variant="native" class="inline-flex items-center gap-sm">
+                  <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Status</span>
+                  <select class="bg-surface text-on-surface border border-border-subtle rounded-md px-md py-sm font-body text-body-sm focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <option value="all" data-design-text-token="body-sm">All statuses</option>
+                    <option value="Accepted" data-design-text-token="body-sm">Accepted</option>
+                    <option value="Rejected" data-design-text-token="body-sm">Rejected</option>
+                  </select>
+                </label>
+
+                <div class="relative flex items-center">
+                  <span class="material-symbols-outlined text-body-md text-on-surface-muted absolute left-md pointer-events-none" aria-hidden="true">search</span>
+                  <input type="search" placeholder="Search task ID or file..." aria-label="Search tasks" class="bg-surface text-on-surface placeholder:text-on-surface-muted border border-border-subtle rounded-md pl-2xl pr-md py-sm font-body text-body-sm focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary w-64">
+                </div>
+              </div>
+            </header>
+
+            <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="w-full overflow-x-auto border border-border-subtle rounded-md">
+              <table class="w-full border-collapse text-left">
+                <thead class="bg-surface-well border-b border-border-subtle">
+                  <tr>
+                    <th scope="col" class="px-lg py-md font-label text-label-sm text-on-surface-muted"><span data-design-text-token="label-sm">Task ID</span></th>
+                    <th scope="col" class="px-lg py-md font-label text-label-sm text-on-surface-muted"><span data-design-text-token="label-sm">Type</span></th>
+                    <th scope="col" class="px-lg py-md font-label text-label-sm text-on-surface-muted"><span data-design-text-token="label-sm">Target file</span></th>
+                    <th scope="col" class="px-lg py-md font-label text-label-sm text-on-surface-muted"><span data-design-text-token="label-sm">Status</span></th>
+                    <th scope="col" class="px-lg py-md font-label text-label-sm text-on-surface-muted"><span data-design-text-token="label-sm">Failed gate</span></th>
+                    <th scope="col" class="px-lg py-md font-label text-label-sm text-on-surface-muted"><span data-design-text-token="label-sm">Difficulty</span></th>
+                    <th scope="col" class="px-lg py-md font-label text-label-sm text-on-surface-muted text-right"><span data-design-text-token="label-sm">Attempts</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle bg-background">
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light"><a href="#task_01a8f2" class="hover:underline" data-design-text-token="mono-sm">task_01a8f2</a></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface"><span data-design-text-token="mono-sm">A restore</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">tinydb/table.py</span></td>
+                    <td class="px-lg py-md">
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-on-surface rounded-md">
+                        <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">check_circle</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">Accepted</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">—</span></td>
+                    <td class="px-lg py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">medium</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">1</span></td>
+                  </tr>
+
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light"><a href="#task_02b4c9" class="hover:underline" data-design-text-token="mono-sm">task_02b4c9</a></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface"><span data-design-text-token="mono-sm">B feature</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">tinydb/queries.py</span></td>
+                    <td class="px-lg py-md">
+                      <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-error/40 text-on-surface rounded-md">
+                        <span class="material-symbols-outlined text-label-md text-error" aria-hidden="true">cancel</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">Rejected</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">G4_UNSPECIFIED_ASSERTION</span></td>
+                    <td class="px-lg py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">hard</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">3</span></td>
+                  </tr>
+
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light"><a href="#task_03d91e" class="hover:underline" data-design-text-token="mono-sm">task_03d91e</a></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface"><span data-design-text-token="mono-sm">A restore</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">tinydb/storages.py</span></td>
+                    <td class="px-lg py-md">
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-on-surface rounded-md">
+                        <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">check_circle</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">Accepted</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">—</span></td>
+                    <td class="px-lg py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">easy</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">1</span></td>
+                  </tr>
+
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light"><a href="#task_04e72a" class="hover:underline" data-design-text-token="mono-sm">task_04e72a</a></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface"><span data-design-text-token="mono-sm">B feature</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">tinydb/database.py</span></td>
+                    <td class="px-lg py-md">
+                      <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-error/40 text-on-surface rounded-md">
+                        <span class="material-symbols-outlined text-label-md text-error" aria-hidden="true">cancel</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">Rejected</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">G6_SECOND_SOLUTION_FAILS</span></td>
+                    <td class="px-lg py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">hard</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">2</span></td>
+                  </tr>
+
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light"><a href="#task_05f11b" class="hover:underline" data-design-text-token="mono-sm">task_05f11b</a></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface"><span data-design-text-token="mono-sm">B feature</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">tinydb/middlewares.py</span></td>
+                    <td class="px-lg py-md">
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-on-surface rounded-md">
+                        <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">check_circle</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">Accepted</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">—</span></td>
+                    <td class="px-lg py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">medium</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">2</span></td>
+                  </tr>
+
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light"><a href="#task_06a30d" class="hover:underline" data-design-text-token="mono-sm">task_06a30d</a></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface"><span data-design-text-token="mono-sm">A restore</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">tinydb/operations.py</span></td>
+                    <td class="px-lg py-md">
+                      <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-error/40 text-on-surface rounded-md">
+                        <span class="material-symbols-outlined text-label-md text-error" aria-hidden="true">cancel</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">Rejected</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">G1_PASSES_WITHOUT_PATCH</span></td>
+                    <td class="px-lg py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">easy</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">1</span></td>
+                  </tr>
+
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light"><a href="#task_07c58f" class="hover:underline" data-design-text-token="mono-sm">task_07c58f</a></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface"><span data-design-text-token="mono-sm">A restore</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">tinydb/utils.py</span></td>
+                    <td class="px-lg py-md">
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-on-surface rounded-md">
+                        <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">check_circle</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">Accepted</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">—</span></td>
+                    <td class="px-lg py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">medium</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">1</span></td>
+                  </tr>
+
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-lg py-md font-mono text-mono-sm text-primary-light"><a href="#task_08d44c" class="hover:underline" data-design-text-token="mono-sm">task_08d44c</a></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface"><span data-design-text-token="mono-sm">B feature</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">tinydb/table.py</span></td>
+                    <td class="px-lg py-md">
+                      <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-error/40 text-on-surface rounded-md">
+                        <span class="material-symbols-outlined text-label-md text-error" aria-hidden="true">cancel</span>
+                        <span class="font-label text-label-sm" data-design-text-token="label-sm">Rejected</span>
+                      </span>
+                    </td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted"><span data-design-text-token="mono-sm">G3_FLAKY</span></td>
+                    <td class="px-lg py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">hard</span></td>
+                    <td class="px-lg py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">3</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

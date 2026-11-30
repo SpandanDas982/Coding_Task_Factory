@@ -1,0 +1,490 @@
+import * as React from 'react';
+import { DashboardLayout } from '../components/DashboardLayout';
+import { createRun, listRuns, getRun, type RunResponse, type TaskType } from '../index';
+import { Link } from '../router';
+import { useRouter } from '../router-utils';
+import { Card } from '@/components/ui/card';
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  PlayCircle,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  RotateCcw,
+  Zap,
+  Layers,
+  ChevronRight,
+  Plus,
+} from 'lucide-react';
+
+interface RunItem {
+  id: string;
+  data: RunResponse | null;
+  loading: boolean;
+  error?: string;
+}
+
+export function RunsPage() {
+  const { navigate } = useRouter();
+  const [runs, setRuns] = React.useState<RunItem[]>([]);
+  const [searchQuery, setSearchQuery] = React.useState<string>('');
+  const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  const [globalError, setGlobalError] = React.useState<string | null>(null);
+  const [reloadKey, setReloadKey] = React.useState<number>(0);
+
+  // New Run form state
+  const [showNewRun, setShowNewRun] = React.useState<boolean>(false);
+  const [repoUrl, setRepoUrl] = React.useState<string>('https://github.com/pallets/itsdangerous.git');
+  const [repoSha, setRepoSha] = React.useState<string>('096c8d42545d3b68ea21a4f890fb2b2d8979c0bd');
+  const [taskType, setTaskType] = React.useState<TaskType>('B');
+  const [taskCount, setTaskCount] = React.useState<number>(1);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
+  const idempotencyKeyRef = React.useRef<string>('');
+
+  const openNewRunForm = React.useCallback(() => {
+    idempotencyKeyRef.current =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `run-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    setSubmitError(null);
+    setShowNewRun((prev) => !prev);
+  }, []);
+
+  const handleCreateRun = React.useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (isSubmitting) return;
+      setSubmitError(null);
+      setIsSubmitting(true);
+      try {
+        const res = await createRun({
+          repo_url: repoUrl.trim(),
+          repo_sha: repoSha.trim(),
+          task_type: taskType,
+          tasks: Math.min(5, Math.max(1, Number(taskCount) || 1)),
+          idempotency_key: idempotencyKeyRef.current || undefined,
+        });
+        setShowNewRun(false);
+        navigate(`/dashboard/runs/${encodeURIComponent(res.run_id)}`);
+      } catch (err: unknown) {
+        setSubmitError(err instanceof Error ? err.message : 'Failed to start run');
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [isSubmitting, navigate, repoSha, repoUrl, taskCount, taskType]
+  );
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    let ignore = false;
+
+    listRuns({ signal: controller.signal })
+      .then((res) => {
+        if (ignore) return;
+        const runList: RunItem[] = res.runs.map((id) => ({
+          id,
+          data: null,
+          loading: true,
+        }));
+        setRuns(runList);
+        setIsLoading(false);
+
+        // Fetch summary for each run concurrently
+        Promise.all(
+          runList.map(async (item) => {
+            try {
+              const detail = await getRun(item.id, { signal: controller.signal });
+              if (ignore) return;
+              setRuns((prev) =>
+                prev.map((r) => (r.id === item.id ? { ...r, data: detail, loading: false } : r))
+              );
+            } catch (err: unknown) {
+              if (ignore) return;
+              const message = err instanceof Error ? err.message : 'Failed to load details';
+              setRuns((prev) =>
+                prev.map((r) => (r.id === item.id ? { ...r, error: message, loading: false } : r))
+              );
+            }
+          })
+        );
+      })
+      .catch((err: unknown) => {
+        if (ignore || (err instanceof Error && err.name === 'AbortError')) return;
+        setGlobalError(err instanceof Error ? err.message : 'Failed to load runs');
+        setIsLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+      controller.abort();
+    };
+  }, [reloadKey]);
+
+  const handleRefresh = React.useCallback(() => {
+    setIsLoading(true);
+    setGlobalError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
+
+  const filteredRuns = React.useMemo(() => {
+    if (!searchQuery.trim()) return runs;
+    const q = searchQuery.toLowerCase();
+    return runs.filter((r) => {
+      if (r.id.toLowerCase().includes(q)) return true;
+      if (r.data?.manifest?.repo_sha?.toLowerCase().includes(q)) return true;
+      if (r.data?.manifest?.mode?.toLowerCase().includes(q)) return true;
+      return false;
+    });
+  }, [runs, searchQuery]);
+
+  // Aggregate metrics
+  const totalRuns = runs.length;
+  const completedRuns = runs.filter((r) => r.data && !r.data.summary.blocked).length;
+  const blockedRuns = runs.filter((r) => r.data?.summary.blocked).length;
+
+  return (
+    <DashboardLayout
+      title="Runs"
+      headerActions={
+        <Button
+          size="sm"
+          onClick={openNewRunForm}
+          className="text-xs gap-1.5"
+        >
+          <Plus className="size-3.5" /> New Run
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-6 max-w-7xl mx-auto">
+        {showNewRun && (
+          <Card className="bg-card border border-border/60 p-5 rounded-md">
+            <form onSubmit={handleCreateRun} className="flex flex-col gap-4">
+              <div className="flex items-center justify-between border-b border-border/20 pb-3">
+                <div>
+                  <h2 className="font-heading text-base font-semibold text-foreground">
+                    Start New Generation Run
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Public GitHub repository and full 40-character commit SHA. Sandbox, budgets, and credentials remain server-controlled.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowNewRun(false)}
+                  className="text-xs"
+                >
+                  Cancel
+                </Button>
+              </div>
+
+              {submitError && (
+                <Alert variant="destructive">
+                  <AlertTriangle className="size-4" />
+                  <AlertTitle>Run submission rejected</AlertTitle>
+                  <AlertDescription className="text-xs">{submitError}</AlertDescription>
+                </Alert>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div className="md:col-span-5 flex flex-col gap-1.5">
+                  <label htmlFor="new-run-repo-url" className="text-xs font-medium text-foreground">
+                    Public GitHub Repository URL
+                  </label>
+                  <Input
+                    id="new-run-repo-url"
+                    type="url"
+                    required
+                    value={repoUrl}
+                    onChange={(e) => setRepoUrl(e.target.value)}
+                    placeholder="https://github.com/owner/repo.git"
+                    className="bg-muted/30 border-border/40 text-xs font-mono"
+                  />
+                </div>
+
+                <div className="md:col-span-4 flex flex-col gap-1.5">
+                  <label htmlFor="new-run-repo-sha" className="text-xs font-medium text-foreground">
+                    Commit SHA (40 hex)
+                  </label>
+                  <Input
+                    id="new-run-repo-sha"
+                    type="text"
+                    required
+                    pattern="[0-9a-fA-F]{40}"
+                    value={repoSha}
+                    onChange={(e) => setRepoSha(e.target.value)}
+                    placeholder="096c8d42545d3b68ea21a4f890fb2b2d8979c0bd"
+                    className="bg-muted/30 border-border/40 text-xs font-mono"
+                  />
+                </div>
+
+                <div className="md:col-span-2 flex flex-col gap-1.5">
+                  <label htmlFor="new-run-task-type" className="text-xs font-medium text-foreground">
+                    Task Type
+                  </label>
+                  <select
+                    id="new-run-task-type"
+                    value={taskType}
+                    onChange={(e) => setTaskType(e.target.value as TaskType)}
+                    className="h-9 bg-muted/30 border border-border/40 rounded-md px-2.5 text-xs font-body text-foreground focus:outline-none focus:ring-1 focus:ring-secondary"
+                  >
+                    <option value="B">Type B (Feature)</option>
+                    <option value="A">Type A (Restore)</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-1 flex flex-col gap-1.5">
+                  <label htmlFor="new-run-tasks" className="text-xs font-medium text-foreground">
+                    Tasks
+                  </label>
+                  <Input
+                    id="new-run-tasks"
+                    type="number"
+                    min={1}
+                    max={5}
+                    required
+                    value={taskCount}
+                    onChange={(e) => setTaskCount(Number(e.target.value))}
+                    className="bg-muted/30 border-border/40 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button type="submit" size="sm" disabled={isSubmitting} className="text-xs">
+                  {isSubmitting ? 'Starting...' : 'Start Run'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        )}
+        {/* Metric Cards Row */}
+        <section aria-label="Run summary metrics" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Card className="bg-card border border-border/40 p-5 rounded-md">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                Total Runs
+              </span>
+              <Layers className="size-4 text-secondary" />
+            </div>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
+                {isLoading ? <Skeleton className="h-8 w-12" /> : totalRuns}
+              </span>
+              <span className="text-xs text-muted-foreground">recorded in store</span>
+            </div>
+          </Card>
+
+          <Card className="bg-card border border-border/40 p-5 rounded-md">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                Active / Completed
+              </span>
+              <CheckCircle2 className="size-4 text-success" />
+            </div>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="font-heading text-2xl font-bold tabular-nums text-success">
+                {isLoading ? <Skeleton className="h-8 w-12" /> : completedRuns}
+              </span>
+              <span className="text-xs text-muted-foreground">passed pipeline</span>
+            </div>
+          </Card>
+
+          <Card className="bg-card border border-border/40 p-5 rounded-md">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                Blocked Runs
+              </span>
+              <AlertTriangle className="size-4 text-warning" />
+            </div>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
+                {isLoading ? <Skeleton className="h-8 w-12" /> : blockedRuns}
+              </span>
+              <span className="text-xs text-muted-foreground">stopped by gates</span>
+            </div>
+          </Card>
+        </section>
+
+        {/* Global Error Banner */}
+        {globalError && (
+          <Alert variant="destructive">
+            <AlertTriangle className="size-4" />
+            <AlertTitle>Failed to load runs</AlertTitle>
+            <AlertDescription className="flex items-center justify-between">
+              <span>{globalError}</span>
+              <button
+                onClick={handleRefresh}
+                className="inline-flex items-center gap-1.5 underline hover:text-foreground text-xs"
+              >
+                <RotateCcw className="size-3" /> Retry
+              </button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Search & Actions Bar */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+          <div className="relative flex-1 max-w-md">
+            <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              type="search"
+              placeholder="Filter by run ID, repository, or mode..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 bg-card border-border/40 text-sm"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono text-muted-foreground">
+              {filteredRuns.length} of {totalRuns} runs
+            </span>
+          </div>
+        </div>
+
+        {/* Runs Table Card */}
+        <Card className="bg-card border border-border/40 rounded-md overflow-hidden">
+          <div className="w-full overflow-x-auto">
+            <Table>
+              <TableHeader className="bg-muted/30 border-b border-border/40">
+                <TableRow>
+                  <TableHead className="font-label text-xs text-muted-foreground">Run ID</TableHead>
+                  <TableHead className="font-label text-xs text-muted-foreground">Repo SHA</TableHead>
+                  <TableHead className="font-label text-xs text-muted-foreground">Mode</TableHead>
+                  <TableHead className="font-label text-xs text-muted-foreground text-right">Accepted / Proposed</TableHead>
+                  <TableHead className="font-label text-xs text-muted-foreground">Yield</TableHead>
+                  <TableHead className="font-label text-xs text-muted-foreground text-right">Tokens</TableHead>
+                  <TableHead className="font-label text-xs text-muted-foreground text-right">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-border/20">
+                {isLoading ? (
+                  Array.from({ length: 4 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-24" /></TableCell>
+                      <TableCell><Skeleton className="h-5 w-16" /></TableCell>
+                      <TableCell className="text-right"><Skeleton className="h-4 w-16 ml-auto" /></TableCell>
+                      <TableCell><Skeleton className="h-3 w-28" /></TableCell>
+                      <TableCell className="text-right"><Skeleton className="h-4 w-16 ml-auto" /></TableCell>
+                      <TableCell className="text-right"><Skeleton className="h-4 w-12 ml-auto" /></TableCell>
+                    </TableRow>
+                  ))
+                ) : filteredRuns.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-12 text-muted-foreground text-sm">
+                      {searchQuery ? `No runs matching "${searchQuery}"` : 'No runs found in artifact directory'}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredRuns.map((r) => {
+                    const sum = r.data?.summary;
+                    const manifest = r.data?.manifest;
+                    const jobStatus = r.data?.job?.status;
+                    const proposed = sum?.proposed ?? 0;
+                    const accepted = sum?.accepted ?? 0;
+                    const yieldRate = proposed > 0 ? (accepted / proposed) * 100 : 0;
+                    const mode = manifest?.mode ?? (r.id.includes('replay') ? 'replay' : 'live');
+
+                    return (
+                      <TableRow
+                        key={r.id}
+                        className="hover:bg-muted/30 transition-colors group cursor-pointer"
+                      >
+                        <TableCell className="font-mono text-xs font-semibold text-secondary hover:underline">
+                          <Link href={`/dashboard/runs/${encodeURIComponent(r.id)}`} className="flex items-center gap-1.5">
+                            <PlayCircle className="size-3.5 shrink-0 opacity-70 group-hover:opacity-100" />
+                            <span>{r.id}</span>
+                          </Link>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {manifest?.repo_sha ? (
+                            <span title={manifest.repo_sha}>
+                              {manifest.repo_sha.slice(0, 10)}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground/60">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            {mode === 'replay' ? (
+                              <Badge variant="outline" className="text-[11px] font-mono border-secondary/40 text-secondary gap-1">
+                                <RotateCcw className="size-3" /> replay
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[11px] font-mono border-success/40 text-success gap-1">
+                                <Zap className="size-3" /> live
+                              </Badge>
+                            )}
+                            {jobStatus && (
+                              <Badge variant="outline" className="text-[10px] font-mono border-border/60 text-muted-foreground">
+                                {jobStatus}
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-xs tabular-nums">
+                          {r.loading ? (
+                            <Skeleton className="h-4 w-12 ml-auto" />
+                          ) : (
+                            <span>
+                              <strong className="text-foreground">{accepted}</strong>{' '}
+                              <span className="text-muted-foreground">/ {proposed}</span>
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {r.loading ? (
+                            <Skeleton className="h-3 w-24" />
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <div className="w-16 bg-muted/50 rounded-none h-1.5 overflow-hidden">
+                                <div
+                                  className="bg-secondary h-full transition-all"
+                                  style={{ width: `${Math.min(100, Math.max(0, yieldRate))}%` }}
+                                />
+                              </div>
+                              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                                {yieldRate.toFixed(1)}%
+                              </span>
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+                          {r.loading ? (
+                            <Skeleton className="h-4 w-12 ml-auto" />
+                          ) : sum?.tokens_used ? (
+                            sum.tokens_used.toLocaleString()
+                          ) : (
+                            '0'
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Link
+                            href={`/dashboard/runs/${encodeURIComponent(r.id)}`}
+                            className="inline-flex items-center gap-1 text-xs text-secondary hover:underline font-medium"
+                          >
+                            Details <ChevronRight className="size-3" />
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </Card>
+      </div>
+    </DashboardLayout>
+  );
+}

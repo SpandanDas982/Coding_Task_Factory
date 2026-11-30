@@ -1,0 +1,1 @@
+{"accepted":2,"blocked":false,"errored":0,"errors":[],"proposed":2,"provider_time_s":0.0,"rejected":0,"retry_time_s":0.007,"role_durations":{},"role_tokens":{},"run_id":"demo-type-b-001","sandbox_duration_s":0.0,"sandbox_ops_used":30,"stage_durations":{"analyze":0.005,"ingest":0.0,"propose":0.0003,"task_1":0.0164,"task_2":0.0077},"tokens_used":4800,"wall_time_s":0.045}

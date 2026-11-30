@@ -1,6 +1,8 @@
-
+import * as React from 'react';
 import CircularCarousel from '@/components/HeroCarousel';
-import './App.css'
+import './App.css';
+import FlexCarousel from '@/components/NewCarousel';
+import { DashboardApp } from '@/features/task-factory/DashboardApp';
 
 const items = [
   { src: 'OIF.webp', alt: 'Mist drifting through a valley', title: 'Valley', subtitle: 'Landscape' },
@@ -13,15 +15,43 @@ const items = [
   { src: 'OIP (2).webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
   { src: 'OIP.webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
   { src: 'th.webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
-
 ];
-import FlexCarousel from '@/components/NewCarousel';
 
 function App() {
+  const [pathname, setPathname] = React.useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/'
+  );
 
+  React.useEffect(() => {
+    const handlePopState = () => {
+      setPathname(window.location.pathname);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // If path is under /dashboard, render the Task Factory Dashboard application
+  if (pathname.startsWith('/dashboard')) {
+    return <DashboardApp />;
+  }
+
+  // Preserve carousel experiment untouched on root /
   return (
-    <div className="min-h-dvh w-full">
-      <div className='w-full h-dvh max-h-dvh overflow-hidden relative'>
+    <div className="min-h-dvh w-full relative">
+      {/* Link to dashboard */}
+      <a
+        href="/dashboard/runs"
+        onClick={(e) => {
+          e.preventDefault();
+          window.history.pushState(null, '', '/dashboard/runs');
+          setPathname('/dashboard/runs');
+        }}
+        className="fixed top-4 right-4 z-50 px-3.5 py-1.5 rounded-md bg-secondary text-secondary-foreground text-xs font-semibold shadow-lg hover:opacity-90 transition-opacity"
+      >
+        Open Dashboard →
+      </a>
+
+      {/* <div className='w-full h-dvh max-h-dvh overflow-hidden relative'>
         <div className="w-[120vh] sm:w-[210vh] h-[45dvh] sm:h-[120dvh] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-60 sm:rotate-43 absolute">
           <CircularCarousel
             items={items}
@@ -80,11 +110,9 @@ function App() {
             captureWheel={false}
           />
         </div>
-
-      </div>
-
+      </div> */}
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

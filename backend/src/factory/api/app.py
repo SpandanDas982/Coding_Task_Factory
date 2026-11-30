@@ -10,8 +10,11 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from factory.api.jobs import RunJobManager
 from factory.api.schemas import (
     ApiError,
+    CreateRunRequest,
+    CreateRunResponse,
     DiffResponse,
     DiversityResponse,
     PassportVerification,
@@ -52,12 +55,13 @@ def create_app(store: FileStore | None = None) -> FastAPI:
     """Create the read-only FastAPI app backed by `FileStore`."""
     artifacts_root = os.environ.get("CTF_ARTIFACTS_DIR", "runs")
     active_store = store or FileStore(artifacts_root)
+    job_manager = RunJobManager(active_store)
     app = FastAPI(title="Coding Task Factory API", version="0.1.0")
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],
-        allow_methods=["GET"],
+        allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
 
@@ -78,8 +82,22 @@ def create_app(store: FileStore | None = None) -> FastAPI:
     def list_runs() -> RunsResponse:
         return RunsResponse(runs=active_store.list_runs())
 
+    @app.post(
+        "/runs",
+        response_model=CreateRunResponse,
+        responses={400: {"model": ApiError}, 422: {"model": ApiError}},
+    )
+    def create_run(payload: CreateRunRequest) -> JSONResponse:
+        try:
+            result = job_manager.submit_run(payload)
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"detail": str(exc)})
+        status_code = 200 if result.deduplicated else 202
+        return JSONResponse(status_code=status_code, content=result.model_dump(mode="json"))
+
     @app.get("/runs/{run_id}", response_model=RunResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})
     def get_run(run_id: str) -> RunResponse:
+        job_state = job_manager.load_and_reconcile_job(run_id)
         summary = active_store.load_run(run_id)
         run_dir = active_store._run_dir(run_id)
         manifest_obj: RunManifest | None = None
@@ -94,6 +112,7 @@ def create_app(store: FileStore | None = None) -> FastAPI:
         return RunResponse(
             summary=RunSummary.model_validate(summary.model_dump(mode="json")),
             manifest=manifest_obj,
+            job=job_state,
         )
 
     @app.get("/runs/{run_id}/tasks", response_model=TasksResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})

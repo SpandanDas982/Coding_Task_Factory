@@ -1,0 +1,1 @@
+[{"attempts":1,"evaluation_policy":"strict","model":"fixture-weak","resolved":false,"role":"WEAK","status":"completed","time_s":0.0,"tokens":200},{"attempts":1,"evaluation_policy":"strict","model":"fixture-strong","resolved":true,"role":"STRONG","status":"completed","time_s":0.0,"tokens":200}]

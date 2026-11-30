@@ -1,0 +1,473 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Detail — Task Factory</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#090A10',
+        'on-background': '#FFFFFF',
+        'surface': '#11131C',
+        'on-surface': '#FFFFFF',
+        'on-surface-muted': '#A1A8BD',
+        'surface-well': '#181B26',
+        'on-surface-well': '#FFFFFF',
+        'surface-hover': '#1F2433',
+        'on-surface-hover': '#FFFFFF',
+        'primary': '#2F6BFF',
+        'on-primary': '#060606',
+        'primary-light': '#779EFF',
+        'link': '#AFC4FF',
+        'accent': '#FF7A1A',
+        'on-accent': '#0A0F0D',
+        'success': '#6DAE91',
+        'warning': '#CC9C55',
+        'error': '#E08897',
+        'info': '#75A5CC',
+        'chart-lavender': '#AA99B8',
+        'chart-ice': '#F3F6FF',
+        'chart-peach': '#FFAF76',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'sidebar': '240px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-surface">
+  <div class="min-h-[1024px] w-full flex bg-background text-on-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Fixed 240px Left Sidebar (Identical App Shell) -->
+    <aside class="w-sidebar shrink-0 min-h-[1024px] bg-surface border-r border-white/10 flex flex-col justify-between sticky top-0 self-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <!-- Brand Logo -->
+        <div class="h-2xl px-lg flex items-center border-b border-white/10 py-lg">
+          <div class="flex items-center gap-sm">
+            <span class="w-sm h-sm bg-primary inline-block" aria-hidden="true"></span>
+            <span class="font-headline text-headline-md text-on-surface tracking-tight" data-design-text-token="headline-md">Task Factory</span>
+          </div>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Main navigation" class="p-md flex flex-col gap-xs">
+          <a href="../runs-list/RunsList.html" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">play_circle</span>
+            <span data-design-text-token="label-md">Runs</span>
+          </a>
+          <a href="#tasks" aria-current="page" class="flex items-center gap-md px-md py-sm bg-primary text-on-primary border border-primary rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">checklist</span>
+            <span data-design-text-token="label-md">Tasks</span>
+          </a>
+          <a href="#diversity" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">hub</span>
+            <span data-design-text-token="label-md">Diversity</span>
+          </a>
+          <a href="#compare" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">compare_arrows</span>
+            <span data-design-text-token="label-md">Compare</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Status Label -->
+      <div class="p-lg border-t border-white/10">
+        <div class="flex items-center justify-between bg-surface-well border border-white/10 px-md py-sm rounded-md">
+          <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">LLM mode: live</span>
+          <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">bolt</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Sticky Top Page Header -->
+      <header class="sticky top-0 z-10 bg-background border-b border-white/10 px-xl py-lg flex items-center justify-between gap-lg">
+        <div class="flex flex-col gap-xs min-w-0">
+          <nav aria-label="Breadcrumb" class="flex items-center gap-sm min-w-0">
+            <a href="../runs-list/RunsList.html" class="font-label text-label-sm text-on-surface-muted hover:text-primary-light transition-colors duration-state-change ease-state-change" data-design-text-token="label-sm">Runs</a>
+            <span class="font-mono text-mono-sm text-on-surface-muted" aria-hidden="true">/</span>
+            <a href="../run-detail/RunDetail.html" class="font-mono text-mono-sm text-on-surface-muted hover:text-primary-light transition-colors duration-state-change ease-state-change" data-design-text-token="mono-sm">run_2026-11-27_a</a>
+            <span class="font-mono text-mono-sm text-on-surface-muted" aria-hidden="true">/</span>
+            <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">task_0007</span>
+          </nav>
+
+          <div class="flex flex-wrap items-center gap-md">
+            <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Add TTL expiry to cache</h1>
+
+            <!-- Badge: Type B feature -->
+            <span data-component-id="badge-neutral" data-component-type="badge" data-component-variant="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-white/10 text-on-surface-muted rounded-md">
+              <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">Type B feature</span>
+            </span>
+
+            <!-- Badge: Accepted -->
+            <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Accepted</span>
+            </span>
+
+            <!-- Badge: medium -->
+            <span data-component-id="badge-neutral" data-component-type="badge" data-component-variant="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-white/10 text-on-surface-muted rounded-md">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">medium</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-md shrink-0">
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm bg-accent text-on-accent border border-accent px-lg py-sm rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-chart-peach focus-visible:outline focus-visible:outline-1 focus-visible:outline-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">download</span>
+            <span data-design-text-token="label-md">Download bundle</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <main class="flex-1 p-xl flex flex-col gap-xl max-w-full">
+
+        <!-- Tabs Bar ("Gates" selected) -->
+        <nav aria-label="Task inspection tabs" class="flex items-center border-b border-white/10 gap-xs">
+          <a href="#spec" class="px-lg py-md font-label text-label-md text-on-surface-muted border-b-2 border-transparent hover:text-on-surface hover:bg-surface-well transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">Spec</a>
+          <a href="#hidden-tests" class="px-lg py-md font-label text-label-md text-on-surface-muted border-b-2 border-transparent hover:text-on-surface hover:bg-surface-well transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">Hidden tests</a>
+          <a href="#reference-patch" class="px-lg py-md font-label text-label-md text-on-surface-muted border-b-2 border-transparent hover:text-on-surface hover:bg-surface-well transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">Reference patch</a>
+          <a href="#second-solution" class="px-lg py-md font-label text-label-md text-on-surface-muted border-b-2 border-transparent hover:text-on-surface hover:bg-surface-well transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">Second solution</a>
+          <a href="#gates" aria-current="page" class="px-lg py-md font-label text-label-md bg-primary text-on-primary border-b-2 border-primary" data-design-text-token="label-md">Gates</a>
+          <a href="#eval" class="px-lg py-md font-label text-label-md text-on-surface-muted border-b-2 border-transparent hover:text-on-surface hover:bg-surface-well transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">Eval</a>
+        </nav>
+
+        <!-- Two-Column Section: Left 60% (col-span-7) + Right 40% (col-span-5) -->
+        <section aria-label="Gate results and evaluation" class="grid grid-cols-12 gap-lg items-start">
+
+          <!-- Left Column (60%): Gate results vertical stepper -->
+          <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="col-span-7 bg-surface border border-white/10 rounded-md p-lg flex flex-col gap-lg">
+            <header class="flex items-center justify-between border-b border-white/10 pb-md">
+              <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Gate results</h2>
+              <span class="font-mono text-mono-sm text-success tabular-nums" data-design-text-token="mono-sm">7 / 7 passed (2 attempts)</span>
+            </header>
+
+            <!-- Vertical Stepper in Run Order: G1, G2, G3, G5, G7, G4, G6 -->
+            <ol class="flex flex-col divide-y divide-white/10 border border-white/10 bg-background">
+              <!-- G1 -->
+              <li class="p-md flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <span class="w-xl h-xl shrink-0 bg-surface-well border border-white/10 flex items-center justify-center font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G1</span>
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Baseline failure check</span>
+                    <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Hidden tests fail on base commit 3f9c1a2 before applying reference patch.</span>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Passed</span>
+                </span>
+              </li>
+
+              <!-- G2 -->
+              <li class="p-md flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <span class="w-xl h-xl shrink-0 bg-surface-well border border-white/10 flex items-center justify-center font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G2</span>
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Reference patch pass</span>
+                    <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">All 9 hidden tests and 18 existing suite tests pass with reference patch.</span>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Passed</span>
+                </span>
+              </li>
+
+              <!-- G3 -->
+              <li class="p-md flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <span class="w-xl h-xl shrink-0 bg-surface-well border border-white/10 flex items-center justify-center font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G3</span>
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Determinism &amp; flakiness</span>
+                    <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">3 consecutive test runs with mocked monotonic clock produced zero variance.</span>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Passed</span>
+                </span>
+              </li>
+
+              <!-- G5 -->
+              <li class="p-md flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <span class="w-xl h-xl shrink-0 bg-surface-well border border-white/10 flex items-center justify-center font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G5</span>
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Scope &amp; patch hygiene</span>
+                    <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Diff touches only tinydb/table.py; no unrelated edits or test leaks.</span>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Passed</span>
+                </span>
+              </li>
+
+              <!-- G7 -->
+              <li class="p-md flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <span class="w-xl h-xl shrink-0 bg-surface-well border border-white/10 flex items-center justify-center font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G7</span>
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Semantic deduplication</span>
+                    <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Max AST cosine similarity 0.31 against existing task corpus (limit 0.80).</span>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Passed</span>
+                </span>
+              </li>
+
+              <!-- G4 (Passed on Attempt 2, with earlier failed retry note) -->
+              <li class="p-md flex items-start justify-between gap-md bg-surface-well/40">
+                <div class="flex items-start gap-md">
+                  <span class="w-xl h-xl shrink-0 bg-surface-well border border-white/10 flex items-center justify-center font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G4</span>
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Spec-to-test alignment</span>
+                    <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Every hidden assertion maps directly to documented TTL expiry behavior.</span>
+                    <div class="inline-flex items-center gap-sm mt-xs px-sm py-xs bg-surface border border-error/40 w-fit">
+                      <span class="material-symbols-outlined text-label-md text-error" aria-hidden="true">history</span>
+                      <span class="font-mono text-mono-sm text-error" data-design-text-token="mono-sm">Attempt 1: G4_UNSPECIFIED_ASSERTION</span>
+                    </div>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Passed</span>
+                </span>
+              </li>
+
+              <!-- G6 -->
+              <li class="p-md flex items-start justify-between gap-md">
+                <div class="flex items-start gap-md">
+                  <span class="w-xl h-xl shrink-0 bg-surface-well border border-white/10 flex items-center justify-center font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G6</span>
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Second solution verification</span>
+                    <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Independent clean-room implementation passed 9 / 9 hidden tests.</span>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Passed</span>
+                </span>
+              </li>
+            </ol>
+          </article>
+
+          <!-- Right Column (40%): Eval card + Spec card -->
+          <div class="col-span-5 flex flex-col gap-lg">
+
+            <!-- Eval Card -->
+            <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-surface border border-white/10 rounded-md p-lg flex flex-col gap-md">
+              <header class="flex items-center justify-between border-b border-white/10 pb-md">
+                <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Eval</h2>
+                <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">discrimination: valid</span>
+              </header>
+
+              <div class="flex flex-col divide-y divide-white/10 border border-white/10 bg-background">
+                <!-- Weak model resolved -->
+                <div class="p-md flex items-center justify-between gap-md">
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Weak model resolved</span>
+                    <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">42.8k tok · 18.4s</span>
+                  </div>
+                  <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-error/40 text-error rounded-md">
+                    <span class="material-symbols-outlined text-label-md" aria-hidden="true">cancel</span>
+                    <span class="font-label text-label-sm" data-design-text-token="label-sm">Failed</span>
+                  </span>
+                </div>
+
+                <!-- Strong model resolved -->
+                <div class="p-md flex items-center justify-between gap-md">
+                  <div class="flex flex-col gap-xs">
+                    <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Strong model resolved</span>
+                    <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">61.2k tok · 24.1s</span>
+                  </div>
+                  <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs bg-surface-well border border-success/40 text-success rounded-md">
+                    <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                    <span class="font-label text-label-sm" data-design-text-token="label-sm">Passed</span>
+                  </span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Spec Card -->
+            <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-surface border border-white/10 rounded-md p-lg flex flex-col gap-md">
+              <header class="flex items-center justify-between border-b border-white/10 pb-md">
+                <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Spec</h2>
+                <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">tinydb/table.py</span>
+              </header>
+
+              <ul class="flex flex-col gap-sm text-body-sm font-body text-on-surface-muted list-disc pl-lg">
+                <li data-design-text-token="body-sm">Expire cached query entries lazily on read when elapsed monotonic time exceeds <span class="font-mono text-mono-sm text-on-surface">ttl_seconds</span>.</li>
+                <li data-design-text-token="body-sm">Treat <span class="font-mono text-mono-sm text-on-surface">ttl_seconds=None</span> as non-expiring; reject negative values with <span class="font-mono text-mono-sm text-on-surface">ValueError</span>.</li>
+                <li data-design-text-token="body-sm">Preserve existing <span class="font-mono text-mono-sm text-on-surface">clear_cache()</span> behavior across expired and active keys.</li>
+              </ul>
+
+              <div class="bg-surface-well border border-white/10 p-md overflow-x-auto">
+                <code class="font-mono text-mono-sm text-primary-light whitespace-pre" data-design-text-token="mono-sm">def set_ttl(self, key: str, value: Any, ttl_seconds: float | None = None) -&gt; None:</code>
+              </div>
+            </article>
+
+          </div>
+        </section>
+
+        <!-- Bottom: Reference patch unified diff -->
+        <section aria-label="Reference patch" class="w-full">
+          <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-surface border border-white/10 rounded-md p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between border-b border-white/10 pb-md">
+              <div class="flex items-center gap-md">
+                <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Reference patch</h2>
+                <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">tinydb/table.py</span>
+              </div>
+              <span class="font-mono text-mono-sm tabular-nums text-on-surface-muted" data-design-text-token="mono-sm">
+                <span class="text-success">+11</span> / <span class="text-error">-3</span>
+              </span>
+            </header>
+
+            <div class="border border-white/10 bg-background overflow-x-auto font-mono text-mono-sm">
+              <div class="px-md py-xs bg-surface-well border-b border-white/10 text-on-surface-muted" data-design-text-token="mono-sm">@@ -142,8 +142,16 @@ class LRUCache(Generic[K, V]):</div>
+
+              <div class="flex items-center px-md py-xs text-on-surface-muted">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">142</span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">142</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">     def get(self, key: K, default: Optional[V] = None) -&gt; Optional[V]:</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-error/15 text-error">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">143</span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">-        return self._store.get(key, default)</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-success/15 text-success">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">143</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">+        entry = self._store.get(key)</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-success/15 text-success">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">144</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">+        if entry is None:</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-success/15 text-success">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">145</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">+            return default</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-success/15 text-success">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">146</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">+        value, expires_at = entry</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-success/15 text-success">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">147</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">+        if expires_at is not None and time.monotonic() &gt;= expires_at:</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-success/15 text-success">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">148</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">+            del self._store[key]</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-success/15 text-success">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">149</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">+            return default</span>
+              </div>
+
+              <div class="flex items-center px-md py-xs bg-success/15 text-success">
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm"></span>
+                <span class="w-12 shrink-0 select-none tabular-nums" data-design-text-token="mono-sm">150</span>
+                <span class="whitespace-pre" data-design-text-token="mono-sm">+        return value</span>
+              </div>
+            </div>
+          </article>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

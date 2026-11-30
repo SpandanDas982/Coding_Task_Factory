@@ -11,7 +11,7 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [
-    react(),tailwindcss(),
+    react(), tailwindcss(),
     babel({ presets: [reactCompilerPreset()] })
   ],
   resolve: {
@@ -21,7 +21,7 @@ export default defineConfig({
   },
   server: {
     host: true,
-    allowedHosts: ['.trycloudflare.com',""],
+    allowedHosts: ['.trycloudflare.com', ""],
     proxy: {
       '/api': {
         target: 'http://localhost:8000',

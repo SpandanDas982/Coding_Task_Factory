@@ -1,0 +1,368 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Compare Runs — Task Factory</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#090A10',
+        'on-background': '#FFFFFF',
+        'surface': '#11131C',
+        'on-surface': '#FFFFFF',
+        'on-surface-muted': '#A1A8BD',
+        'surface-well': '#181B26',
+        'on-surface-well': '#FFFFFF',
+        'surface-hover': '#1F2433',
+        'on-surface-hover': '#FFFFFF',
+        'primary': '#2F6BFF',
+        'on-primary': '#060606',
+        'primary-light': '#779EFF',
+        'link': '#AFC4FF',
+        'accent': '#FF7A1A',
+        'on-accent': '#0A0F0D',
+        'success': '#6DAE91',
+        'warning': '#CC9C55',
+        'error': '#E08897',
+        'info': '#75A5CC',
+        'chart-lavender': '#AA99B8',
+        'chart-ice': '#F3F6FF',
+        'chart-peach': '#FFAF76',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'sidebar': '240px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-surface">
+  <div class="min-h-[1024px] w-full flex bg-background text-on-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Fixed 240px Left Sidebar (Identical App Shell) -->
+    <aside class="w-sidebar shrink-0 min-h-[1024px] bg-surface border-r border-white/10 flex flex-col justify-between sticky top-0 self-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <!-- Brand Logo -->
+        <div class="h-2xl px-lg flex items-center border-b border-white/10 py-lg">
+          <div class="flex items-center gap-sm">
+            <span class="w-sm h-sm bg-primary inline-block" aria-hidden="true"></span>
+            <span class="font-headline text-headline-md text-on-surface tracking-tight" data-design-text-token="headline-md">Task Factory</span>
+          </div>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Main navigation" class="p-md flex flex-col gap-xs">
+          <a href="../runs-list/RunsList.html" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">play_circle</span>
+            <span data-design-text-token="label-md">Runs</span>
+          </a>
+          <a href="../task-detail/TaskDetail.html" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">checklist</span>
+            <span data-design-text-token="label-md">Tasks</span>
+          </a>
+          <a href="../diversity/Diversity.html" class="flex items-center gap-md px-md py-sm bg-transparent text-on-surface-muted border border-transparent rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-hover hover:text-on-surface">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">hub</span>
+            <span data-design-text-token="label-md">Diversity</span>
+          </a>
+          <a href="#compare" aria-current="page" class="flex items-center gap-md px-md py-sm bg-primary text-on-primary border border-primary rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">compare_arrows</span>
+            <span data-design-text-token="label-md">Compare</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Status Label -->
+      <div class="p-lg border-t border-white/10">
+        <div class="flex items-center justify-between bg-surface-well border border-white/10 px-md py-sm rounded-md">
+          <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">LLM mode: live</span>
+          <span class="material-symbols-outlined text-label-md text-success" aria-hidden="true">bolt</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Sticky Top Page Header -->
+      <header class="sticky top-0 z-10 bg-background border-b border-white/10 px-xl py-lg flex items-center justify-between gap-lg">
+        <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Compare runs</h1>
+
+        <div class="flex items-center gap-md shrink-0">
+          <!-- Run A Select -->
+          <label data-component-id="select-native" data-component-type="select" data-component-variant="native" class="inline-flex items-center gap-sm">
+            <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Run A</span>
+            <select aria-label="Run A" class="bg-surface-well text-on-surface border border-white/10 rounded-md px-md py-sm font-mono text-mono-sm focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <option value="run_2026-11-27_a" selected data-design-text-token="mono-sm">run_2026-11-27_a</option>
+              <option value="run_2026-11-26_c" data-design-text-token="mono-sm">run_2026-11-26_c</option>
+              <option value="run_2026-11-26_b" data-design-text-token="mono-sm">run_2026-11-26_b</option>
+            </select>
+          </label>
+
+          <!-- Run B Select -->
+          <label data-component-id="select-native" data-component-type="select" data-component-variant="native" class="inline-flex items-center gap-sm">
+            <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Run B</span>
+            <select aria-label="Run B" class="bg-surface-well text-on-surface border border-white/10 rounded-md px-md py-sm font-mono text-mono-sm focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <option value="run_2026-11-26_c" selected data-design-text-token="mono-sm">run_2026-11-26_c</option>
+              <option value="run_2026-11-27_a" data-design-text-token="mono-sm">run_2026-11-27_a</option>
+              <option value="run_2026-11-25_a" data-design-text-token="mono-sm">run_2026-11-25_a</option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <main class="flex-1 p-xl flex flex-col gap-xl max-w-full">
+
+        <!-- Replay Check Banner Card -->
+        <section aria-label="Replay verification status" class="w-full">
+          <div class="bg-surface border border-success/40 rounded-md px-lg py-md flex items-center justify-between gap-md">
+            <div class="flex items-center gap-md">
+              <span class="material-symbols-outlined text-headline-lg text-success" aria-hidden="true">check_circle</span>
+              <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Replay check: 14 of 14 bundle hashes identical</span>
+            </div>
+            <span class="font-mono text-mono-sm text-success" data-design-text-token="mono-sm">sha256 verified</span>
+          </div>
+        </section>
+
+        <!-- Two-Column Section: Left Metrics Table + Right Grouped Bar Chart -->
+        <section aria-label="Run comparison breakdown" class="grid grid-cols-12 gap-lg items-stretch">
+
+          <!-- Left: Metrics Table -->
+          <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="col-span-6 h-full bg-surface border border-white/10 rounded-md p-lg flex flex-col gap-lg">
+            <header class="flex items-center justify-between border-b border-white/10 pb-md">
+              <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Run metrics</h2>
+              <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">A vs B</span>
+            </header>
+
+            <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="w-full overflow-x-auto border border-white/10 rounded-md">
+              <table class="w-full border-collapse text-left">
+                <thead class="bg-surface-well border-b border-white/10">
+                  <tr>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted">
+                      <span data-design-text-token="label-sm">Metric</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted text-right">
+                      <span data-design-text-token="label-sm">Run A</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted text-right">
+                      <span data-design-text-token="label-sm">Run B</span>
+                    </th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-muted text-right">
+                      <span data-design-text-token="label-sm">Delta</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-white/10 bg-surface">
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">Acceptance rate</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">58.3%</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">75.0%</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-error text-right tabular-nums"><span data-design-text-token="mono-sm">-16.7%</span></td>
+                  </tr>
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">Type A count</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">8</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">14</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">-6</span></td>
+                  </tr>
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">Type B count</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">6</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">10</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">-4</span></td>
+                  </tr>
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">Flaky rejections</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">1</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">0</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-warning text-right tabular-nums"><span data-design-text-token="mono-sm">+1</span></td>
+                  </tr>
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">Duplicate rejections</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">1</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">1</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">0</span></td>
+                  </tr>
+                  <tr class="transition-colors duration-state-change ease-state-change hover:bg-surface-hover">
+                    <td class="px-md py-md font-body text-body-sm text-on-surface"><span data-design-text-token="body-sm">Tokens used</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface text-right tabular-nums"><span data-design-text-token="mono-sm">1.2M</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-on-surface-muted text-right tabular-nums"><span data-design-text-token="mono-sm">1.8M</span></td>
+                    <td class="px-md py-md font-mono text-mono-sm text-success text-right tabular-nums"><span data-design-text-token="mono-sm">-0.6M</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- Right: Grouped Bar Chart comparing rejection profile by reason code -->
+          <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="col-span-6 h-full bg-surface border border-white/10 rounded-md p-lg flex flex-col gap-lg">
+            <header class="flex items-center justify-between border-b border-white/10 pb-md">
+              <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Rejection profile by reason code</h2>
+              <div class="flex items-center gap-lg">
+                <span class="inline-flex items-center gap-xs font-label text-label-sm text-on-surface-muted">
+                  <span class="w-sm h-sm bg-primary inline-block" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm">Run A</span>
+                </span>
+                <span class="inline-flex items-center gap-xs font-label text-label-sm text-on-surface-muted">
+                  <span class="w-sm h-sm bg-primary-light inline-block" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm">Run B</span>
+                </span>
+              </div>
+            </header>
+
+            <div class="flex flex-col gap-lg justify-center flex-1">
+              <!-- G4_UNSPECIFIED_ASSERTION: A=3, B=2 -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G4_UNSPECIFIED_ASSERTION</span>
+                  <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">3 vs 2</span>
+                </div>
+                <div class="flex flex-col gap-xs">
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary h-full w-3/4"></div>
+                  </div>
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary-light h-full w-1/2"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- G6_SECOND_SOLUTION_FAILS: A=3, B=3 -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G6_SECOND_SOLUTION_FAILS</span>
+                  <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">3 vs 3</span>
+                </div>
+                <div class="flex flex-col gap-xs">
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary h-full w-3/4"></div>
+                  </div>
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary-light h-full w-3/4"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- G1_PASSES_WITHOUT_PATCH: A=2, B=2 -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G1_PASSES_WITHOUT_PATCH</span>
+                  <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">2 vs 2</span>
+                </div>
+                <div class="flex flex-col gap-xs">
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary h-full w-1/2"></div>
+                  </div>
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary-light h-full w-1/2"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- G7_DUPLICATE: A=1, B=1 -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G7_DUPLICATE</span>
+                  <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">1 vs 1</span>
+                </div>
+                <div class="flex flex-col gap-xs">
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary h-full w-1/4"></div>
+                  </div>
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary-light h-full w-1/4"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- G3_FLAKY: A=1, B=0 -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">G3_FLAKY</span>
+                  <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums" data-design-text-token="mono-sm">1 vs 0</span>
+                </div>
+                <div class="flex flex-col gap-xs">
+                  <div class="w-full bg-surface-well border border-white/10 h-sm">
+                    <div class="bg-primary h-full w-1/4"></div>
+                  </div>
+                  <div class="w-full bg-surface-well border border-white/10 h-sm"></div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

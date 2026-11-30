@@ -4,6 +4,8 @@
  */
 
 import type {
+  CreateRunRequest,
+  CreateRunResponse,
   DiffResponse,
   DiversityResponse,
   RunsResponse,
@@ -40,15 +42,23 @@ const DEFAULT_BASE_URL = '/api';
 async function request<T>(
   baseUrl: string,
   path: string,
-  options?: RequestOptions
+  options?: RequestOptions & { method?: 'GET' | 'POST'; body?: unknown }
 ): Promise<T> {
   const url = `${baseUrl.replace(/\/+$/, '')}${path}`;
+  const method = options?.method ?? 'GET';
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...options?.headers,
+  };
+  let body: string | undefined;
+  if (options?.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(options.body);
+  }
   const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-      ...options?.headers,
-    },
+    method,
+    headers,
+    body,
     signal: options?.signal,
   });
 
@@ -89,6 +99,21 @@ export class TaskFactoryClient {
    */
   async listRuns(options?: RequestOptions): Promise<RunsResponse> {
     return request<RunsResponse>(this.baseUrl, '/runs', options);
+  }
+
+  /**
+   * Submit a new generation run.
+   * POST /api/runs
+   */
+  async createRun(
+    payload: CreateRunRequest,
+    options?: RequestOptions
+  ): Promise<CreateRunResponse> {
+    return request<CreateRunResponse>(this.baseUrl, '/runs', {
+      ...options,
+      method: 'POST',
+      body: payload,
+    });
   }
 
   /**
@@ -170,6 +195,11 @@ export const defaultClient = new TaskFactoryClient();
 
 export const listRuns = (options?: RequestOptions): Promise<RunsResponse> =>
   defaultClient.listRuns(options);
+
+export const createRun = (
+  payload: CreateRunRequest,
+  options?: RequestOptions
+): Promise<CreateRunResponse> => defaultClient.createRun(payload, options);
 
 export const getRun = (runId: string, options?: RequestOptions): Promise<RunResponse> =>
   defaultClient.getRun(runId, options);
