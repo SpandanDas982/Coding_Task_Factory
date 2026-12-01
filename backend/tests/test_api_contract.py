@@ -373,6 +373,9 @@ def test_legacy_errored_task_without_spec_or_passport(client: TestClient, tmp_st
 
 
 def test_create_run_validation_rejects_invalid_inputs(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CTF_ENABLE_RUN_SUBMISSION", "1")
+    monkeypatch.setenv("CTF_RUN_TOKEN", "contract-test-token")
+    headers = {"Authorization": "Bearer contract-test-token"}
     valid_sha = "096c8d42545d3b68ea21a4f890fb2b2d8979c0bd"
 
     for bad_url in [
@@ -384,13 +387,14 @@ def test_create_run_validation_rejects_invalid_inputs(client: TestClient, monkey
         "https://github.com/pallets/../other",
         "-oProxyCommand=evil",
     ]:
-        res = client.post("/runs", json={"repo_url": bad_url, "repo_sha": valid_sha, "task_type": "B", "tasks": 1})
+        res = client.post("/runs", json={"repo_url": bad_url, "repo_sha": valid_sha, "task_type": "B", "tasks": 1}, headers=headers)
         assert res.status_code == 422, f"Expected 422 for {bad_url}, got {res.status_code}"
 
     for bad_sha in ["abc123", "z" * 40, "096c8d42545d3b68ea21a4f890fb2b2d8979c0bd1"]:
         res = client.post(
             "/runs",
             json={"repo_url": "https://github.com/pallets/itsdangerous.git", "repo_sha": bad_sha, "task_type": "B", "tasks": 1},
+            headers=headers,
         )
         assert res.status_code == 422
 
@@ -398,6 +402,7 @@ def test_create_run_validation_rejects_invalid_inputs(client: TestClient, monkey
         res = client.post(
             "/runs",
             json={"repo_url": "https://github.com/pallets/itsdangerous.git", "repo_sha": valid_sha, "task_type": "B", "tasks": bad_tasks},
+            headers=headers,
         )
         assert res.status_code == 422
 
@@ -411,6 +416,7 @@ def test_create_run_validation_rejects_invalid_inputs(client: TestClient, monkey
     res = client.post(
         "/runs",
         json={"repo_url": "https://github.com/pallets/itsdangerous.git", "repo_sha": valid_sha, "task_type": "B", "tasks": 1},
+        headers=headers,
     )
     assert res.status_code == 400
     assert "GitHub" in res.json()["detail"]
@@ -420,6 +426,10 @@ def test_create_run_idempotency_and_completion(tmp_path: Path, monkeypatch: pyte
     import threading
     import time
     from factory.api import jobs as api_jobs
+
+    monkeypatch.setenv("CTF_ENABLE_RUN_SUBMISSION", "1")
+    monkeypatch.setenv("CTF_RUN_TOKEN", "contract-test-token")
+    headers = {"Authorization": "Bearer contract-test-token"}
 
     store = FileStore(tmp_path / "runs")
     started = threading.Event()
@@ -455,7 +465,7 @@ def test_create_run_idempotency_and_completion(tmp_path: Path, monkeypatch: pyte
         "idempotency_key": "submit-1",
     }
 
-    r1 = tc.post("/runs", json=payload)
+    r1 = tc.post("/runs", json=payload, headers=headers)
     assert r1.status_code == 202
     body1 = r1.json()
     run_id = body1["run_id"]
@@ -463,7 +473,7 @@ def test_create_run_idempotency_and_completion(tmp_path: Path, monkeypatch: pyte
     assert started.wait(timeout=2)
 
     # Duplicate submit while active must return the same run_id and not spawn a second worker
-    r2 = tc.post("/runs", json=payload)
+    r2 = tc.post("/runs", json=payload, headers=headers)
     assert r2.status_code == 200
     body2 = r2.json()
     assert body2["run_id"] == run_id

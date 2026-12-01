@@ -81,6 +81,10 @@ def verify_github_destination(repo_url: str, timeout_s: float = 5.0) -> None:
         raise ValueError(f"Unable to verify GitHub repository destination: {type(exc).__name__}") from exc
 
 
+class BusyRunError(Exception):
+    """Raised when another run is already active in this process."""
+
+
 class RunJobManager:
     """Thread-safe, file-backed manager for dashboard-triggered factory runs."""
 
@@ -164,6 +168,8 @@ class RunJobManager:
             existing = self._find_duplicate_job(req)
             if existing is not None:
                 return CreateRunResponse(run_id=existing.run_id, status=existing.status, deduplicated=True)
+            if self._active_runs:
+                raise BusyRunError("Another run is currently active.")
 
             run_id = self._make_run_id(req)
             manifest = RunManifest(

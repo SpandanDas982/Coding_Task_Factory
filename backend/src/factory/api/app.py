@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from factory.api.jobs import RunJobManager
+from factory.api.jobs import BusyRunError, RunJobManager
 from factory.api.schemas import (
     ApiError,
     CreateRunRequest,
@@ -85,11 +86,22 @@ def create_app(store: FileStore | None = None) -> FastAPI:
     @app.post(
         "/runs",
         response_model=CreateRunResponse,
-        responses={400: {"model": ApiError}, 422: {"model": ApiError}},
+        responses={400: {"model": ApiError}, 401: {"model": ApiError}, 403: {"model": ApiError}, 422: {"model": ApiError}, 429: {"model": ApiError}},
     )
-    def create_run(payload: CreateRunRequest) -> JSONResponse:
+    def create_run(request: Request, payload: CreateRunRequest) -> JSONResponse:
+        if os.getenv("CTF_ENABLE_RUN_SUBMISSION", "").strip() != "1":
+            return JSONResponse(status_code=403, content={"detail": "Run submission is disabled."})
+        expected_token = os.getenv("CTF_RUN_TOKEN", "").strip()
+        if not expected_token:
+            return JSONResponse(status_code=403, content={"detail": "Run submission token is not configured."})
+        auth_header = request.headers.get("authorization", "")
+        scheme, _, token = auth_header.partition(" ")
+        if scheme.lower() != "bearer" or not token or not hmac.compare_digest(token, expected_token):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized."})
         try:
             result = job_manager.submit_run(payload)
+        except BusyRunError as exc:
+            return JSONResponse(status_code=429, content={"detail": str(exc)})
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"detail": str(exc)})
         status_code = 200 if result.deduplicated else 202
