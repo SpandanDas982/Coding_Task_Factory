@@ -1,0 +1,19 @@
+# Pinned evaluation config: pallets/itsdangerous
+# Upstream SHA verified via `git ls-remote https://github.com/pallets/itsdangerous HEAD`
+# Runtime requirements: Python >=3.9, pytest (pure Python, no external runtime services)
+# Runner status: UNQUALIFIED — ConTree adapter lacks pids_limit and verified timeout descendant cleanup; Docker fallback requires runtime qualification.
+
+repo_url: https://github.com/pallets/itsdangerous
+repo_sha: 672971d66a2ef9f85151e53283113f33d642dabd
+task_type: B
+tasks: 12
+artifacts_dir: ./artifacts
+workspace_root: ./.workspaces
+test_cmd: PYTHONPATH=src pytest -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml
+
+budgets:
+  max_calls: 100
+  max_tokens: 500000
+  max_wall_time_s: 1800
+  max_sandbox_ops: 200
+  max_retries_per_task: 2
