@@ -102,7 +102,15 @@ class DockerSandboxBackend:
         except OSError:
             pass
 
-        inner_cmd = f'if [ -n "$(ls -A /ctf-overlay)" ]; then cp -r /ctf-overlay/. /workspace/ || exit 125; fi; {cmd}'
+        inner_cmd = (
+            'mkdir -p /tmp/out /ctf-out && '
+            'if [ -n "$(ls -A /ctf-overlay)" ]; then cp -r /ctf-overlay/. /workspace/ || exit 125; fi; '
+            f'({cmd}); _rc=$?; '
+            'if [ ! -f /ctf-out/junit.xml ]; then '
+            'if [ -f /tmp/out/junit.xml ]; then cp /tmp/out/junit.xml /ctf-out/junit.xml; '
+            'elif [ -f /out/junit.xml ]; then cp /out/junit.xml /ctf-out/junit.xml; fi; fi; '
+            'exit $_rc'
+        )
         docker_cmd = [
             "docker",
             "run",

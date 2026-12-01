@@ -187,3 +187,40 @@ def test_parse_junit_xml_handles_empty_and_malformed() -> None:
     assert parse_junit_xml("") == {}
     with pytest.raises(SandboxInfraError):
         parse_junit_xml("<bad")
+
+
+def test_docker_junit_path_mismatch_and_contree_compat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = DockerSandboxBackend()
+    sample_xml = '<testsuite tests="1"><testcase classname="tests.test_ok" name="test_a"/></testsuite>'
+
+    def _fake_docker_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        # Locate mounted /ctf-out dir and inner sh -c script
+        out_mount = next(arg for arg in cmd if ":/ctf-out:rw" in arg)
+        host_out_dir = Path(out_mount.split(":/ctf-out:rw", 1)[0])
+        inner_cmd = cmd[-1]
+        # Verify inner_cmd copies /tmp/out/junit.xml into /ctf-out/junit.xml when present
+        assert "/tmp/out/junit.xml" in inner_cmd
+        assert "/ctf-out/junit.xml" in inner_cmd
+        # Simulate pytest writing to /tmp/out/junit.xml and inner_cmd copying it
+        (host_out_dir / "junit.xml").write_text(sample_xml, encoding="utf-8")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="1 passed", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_docker_run)
+    res = backend.execute(
+        "python:3.12-slim",
+        tmp_path,
+        "PYTHONPATH=src pytest -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml",
+        15,
+        SandboxPolicy(),
+    )
+    assert res.exit_code == 0
+    assert parse_junit_xml(res.junit_xml) == {"tests.test_ok::test_a": "passed"}
+
+    # ConTree's existing /tmp/out/junit.xml and /out/junit.xml extraction still works
+    from factory.b2.contree import _extract_junit
+
+    stdout, extracted = _extract_junit(f"ok\n__CTF_JUNIT_XML_START__\n{sample_xml}\n__CTF_JUNIT_XML_END__")
+    assert stdout == "ok"
+    assert parse_junit_xml(extracted) == {"tests.test_ok::test_a": "passed"}
