@@ -185,6 +185,34 @@ def _cmd_batch(args: argparse.Namespace) -> int:
     return 1 if report["failed_or_blocked"] > 0 else 0
 
 
+def _cmd_reproduce(args: argparse.Namespace) -> int:
+    from factory.reproduce import reproduce_task
+
+    if args.env_file:
+        load_env_file(Path(args.env_file))
+    else:
+        for candidate in (Path(".env"), Path("backend/.env")):
+            load_env_file(candidate)
+
+    cfg = load_config_file(Path(args.config)) if args.config else {}
+    test_cmd = args.test_cmd or cfg.get("test_cmd") or "PYTHONPATH=src pytest -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml"
+    image = args.image or cfg.get("image_tag")
+    workspace_root = Path(args.workspace_root or cfg.get("workspace_root") or "./.workspaces")
+    repo_url = args.repo_url or cfg.get("repo_url")
+    repo_sha = args.repo_sha or cfg.get("repo_sha")
+
+    result = reproduce_task(
+        passport_path=Path(args.path),
+        image=image,
+        test_cmd=test_cmd,
+        workspace_root=workspace_root,
+        repo_url=repo_url,
+        repo_sha=repo_sha,
+    )
+    print(json.dumps(result, indent=2))
+    return 0 if result["ok"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="factory", description="Coding Task Factory CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -228,6 +256,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--env-file", help="Optional .env file path")
     p_batch.add_argument("--plan", action="store_true", help="Print the 18-subrun plan without executing")
     p_batch.set_defaults(func=_cmd_batch)
+
+    p_repr = sub.add_parser("reproduce", help="Verify a Task Passport and reproduce tests against upstream and reference")
+    p_repr.add_argument("path", help="Path to passport.json")
+    p_repr.add_argument("--config", help="Optional config YAML/JSON for test_cmd, image_tag, and repo_url")
+    p_repr.add_argument("--repo-url", help="Override pinned repository URL")
+    p_repr.add_argument("--repo-sha", help="Override pinned commit SHA")
+    p_repr.add_argument("--test-cmd", help="Override pytest command")
+    p_repr.add_argument("--image", help="Override sandbox image tag")
+    p_repr.add_argument("--workspace-root", help="Workspace checkout directory")
+    p_repr.add_argument("--env-file", help="Optional .env file path")
+    p_repr.set_defaults(func=_cmd_reproduce)
 
     return parser
 
