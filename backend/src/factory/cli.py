@@ -213,6 +213,16 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
     return 0 if result["ok"] else 1
 
 
+def _cmd_report(args: argparse.Namespace) -> int:
+    from factory.report import generate_evidence_report
+
+    artifacts_dir = Path(args.artifacts_dir or os.getenv("FACTORY_ARTIFACTS_DIR", "./artifacts"))
+    output_path = Path(args.output)
+    generate_evidence_report(artifacts_dir=artifacts_dir, output_path=output_path)
+    print(json.dumps({"output_path": str(output_path), "artifacts_dir": str(artifacts_dir)}, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="factory", description="Coding Task Factory CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -267,6 +277,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_repr.add_argument("--workspace-root", help="Workspace checkout directory")
     p_repr.add_argument("--env-file", help="Optional .env file path")
     p_repr.set_defaults(func=_cmd_reproduce)
+
+    p_rep_md = sub.add_parser("report", help="Generate reports/EVIDENCE.md from saved artifacts")
+    p_rep_md.add_argument("--artifacts-dir", help="Artifacts input directory")
+    p_rep_md.add_argument("--output", default="reports/EVIDENCE.md", help="Output markdown report path")
+    p_rep_md.set_defaults(func=_cmd_report)
 
     return parser
 
