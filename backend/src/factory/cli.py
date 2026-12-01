@@ -151,6 +151,40 @@ def _cmd_demo(args: argparse.Namespace) -> int:
     return 0 if (report["live_summary"]["accepted"] == 2 and valid) else 1
 
 
+def _cmd_batch(args: argparse.Namespace) -> int:
+    from factory.batch import build_batch_plan, check_run_id_collisions, execute_batch
+
+    if args.env_file:
+        load_env_file(Path(args.env_file))
+    else:
+        for candidate in (Path(".env"), Path("backend/.env")):
+            load_env_file(candidate)
+
+    config_paths = [Path(p) for p in args.configs] if args.configs else None
+    artifacts_dir = Path(args.artifacts_dir) if args.artifacts_dir else None
+    workspace_root = Path(args.workspace_root) if args.workspace_root else None
+    plan = build_batch_plan(
+        config_paths=config_paths,
+        batch_id=args.batch_id,
+        artifacts_dir=artifacts_dir,
+        workspace_root=workspace_root,
+        tasks_override=args.tasks,
+    )
+    try:
+        check_run_id_collisions(plan, artifacts_dir=artifacts_dir)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.plan:
+        print(json.dumps(plan.to_dict(), indent=2))
+        return 0
+
+    report = execute_batch(plan)
+    print(json.dumps(report, indent=2))
+    return 1 if report["failed_or_blocked"] > 0 else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="factory", description="Coding Task Factory CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -184,6 +218,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_demo.add_argument("--run-id", default="demo-type-b-001", help="Run ID for demo artifacts")
     p_demo.add_argument("--artifacts-dir", help="Artifacts output directory")
     p_demo.set_defaults(func=_cmd_demo)
+
+    p_batch = sub.add_parser("batch", help="Plan or execute the three-repo evaluation batch")
+    p_batch.add_argument("--configs", nargs="+", help="Evaluation config paths (defaults to 3 pinned eval configs)")
+    p_batch.add_argument("--batch-id", help="Unique batch prefix for subrun IDs")
+    p_batch.add_argument("--tasks", type=int, help="Override tasks per subrun")
+    p_batch.add_argument("--artifacts-dir", help="Artifacts output directory")
+    p_batch.add_argument("--workspace-root", help="Workspace checkout directory")
+    p_batch.add_argument("--env-file", help="Optional .env file path")
+    p_batch.add_argument("--plan", action="store_true", help="Print the 18-subrun plan without executing")
+    p_batch.set_defaults(func=_cmd_batch)
 
     return parser
 
