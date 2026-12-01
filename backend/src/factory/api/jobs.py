@@ -23,7 +23,7 @@ from factory.storage.store import FileStore, _write_json
 _DEFAULT_IMAGE = os.getenv("CONTREE_IMAGE", "9dd84764-88b4-46d6-aab1-4748125e9647")
 _DEFAULT_TEST_CMD = os.getenv(
     "CTF_DEFAULT_TEST_CMD",
-    'PYTHONPATH=. pytest -o addopts="" -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml',
+    'PYTHONPATH=src:. pytest -o addopts="" -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml',
 )
 
 

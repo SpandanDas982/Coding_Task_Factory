@@ -740,5 +740,46 @@ def test_parameterized_test_names_not_flagged_as_grading_tamper() -> None:
     assert _reference_passed_with_evidence(sb_res, tests.test_ids) is True
 
 
+def test_proposer_type_b_is_repo_agnostic_for_non_tinydb_candidates():
+    from factory.b0.schemas import Candidate, LLMResult
+    from factory.b5 import TaskProposer
+
+    captured_messages: list[list[dict[str, str]]] = []
+
+    class _FakeLLM:
+        def complete(self, role: str, messages: list[dict[str, str]], schema=None) -> LLMResult:
+            captured_messages.append(messages)
+            return LLMResult(
+                role=role,
+                model="fake-model",
+                content=json.dumps(
+                    {
+                        "ideas": [
+                            {
+                                "task_type": "B",
+                                "title": "Add max_age helper to TimestampSigner",
+                                "rationale": "Expose remaining validity window helper.",
+                                "target_files": ["src/itsdangerous/timed.py"],
+                            }
+                        ]
+                    }
+                ),
+                tokens_in=100,
+                tokens_out=50,
+                call_index=0,
+            )
+
+    candidates = [
+        Candidate(file="src/itsdangerous/__init__.py", symbol="__getattr__", kind="function", start_line=24, end_line=38, loc=14, score=1.0),
+        Candidate(file="src/itsdangerous/timed.py", symbol="TimestampSigner", kind="class", start_line=40, end_line=150, loc=110, score=1.0),
+    ]
+    ideas = TaskProposer(_FakeLLM()).propose(candidates, task_type="B", quota=1)
+    assert len(ideas) == 1
+    assert ideas[0].target_files == ["src/itsdangerous/timed.py"]
+    system_prompt = captured_messages[0][0]["content"]
+    assert "tinydb/storages.py" not in system_prompt
+    assert "MemoryStorage" not in system_prompt
+
+
 
 

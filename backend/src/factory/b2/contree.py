@@ -144,7 +144,13 @@ class ConTreeSandboxBackend:
                     files=files_payload,
                     timeout=timeout_s,
                 )
-                op = client.wait_operation(spawn.uuid)
+                try:
+                    op = client.wait_operation(spawn.uuid)
+                except Exception as wait_exc:
+                    if "Events not yet available" in str(wait_exc) or "event log could not be read" in str(wait_exc):
+                        op = client.wait_operation(spawn.uuid, follow_events=False)
+                    else:
+                        raise
         except SandboxInfraError:
             raise
         except Exception as exc:

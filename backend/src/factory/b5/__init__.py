@@ -147,8 +147,16 @@ class TaskProposer:
                 )
             ]
         other_candidates = [c for c in code_candidates if c not in prio_candidates]
+        if not prio_candidates:
+            # Prefer non-dunder/non-private modules first when scores tie on generic repos.
+            other_candidates.sort(
+                key=lambda c: (
+                    c.file.endswith("/__init__.py") or c.file == "__init__.py" or c.file.rsplit("/", 1)[-1].startswith("_"),
+                    -c.score,
+                )
+            )
         ordered_candidates = prio_candidates + other_candidates
-        selected = ordered_candidates[: max(quota * 2, 6)] if ordered_candidates else candidates[: max(quota * 2, 5)]
+        selected = ordered_candidates[: max(quota * 2, 10)] if ordered_candidates else candidates[: max(quota * 2, 5)]
 
         summary = [
             {
@@ -161,20 +169,33 @@ class TaskProposer:
             }
             for c in selected
         ]
+        if prio_candidates:
+            system_prompt = (
+                "Propose grounded Type B Python coding tasks focusing on storage semantics in tinydb/storages.py "
+                "(e.g., adding clear() or copy() method to MemoryStorage). "
+                "Do not propose table naming tasks. "
+                "Never propose constructor overrides (like __new__). "
+                "target_files MUST only contain non-test source files from candidates "
+                "(never include tests/ or protected config files). "
+                "Each idea MUST be fully implementable by modifying ONLY the candidate's target_files. "
+                "Do not propose features that require modifying files outside target_files or altering external classes. "
+                "Return JSON matching {'ideas': [TaskIdea...]}."
+            )
+        else:
+            system_prompt = (
+                "Propose grounded Type B Python coding tasks that add a cohesive, self-contained feature or method "
+                "to one of the provided candidate modules or classes. "
+                "Never propose constructor overrides (like __new__). "
+                "target_files MUST only contain non-test source files from candidates "
+                "(never include tests/ or protected config files). "
+                "Each idea MUST be fully implementable by modifying ONLY the candidate's target_files. "
+                "Do not propose features that require modifying files outside target_files or altering external classes. "
+                "Return JSON matching {'ideas': [TaskIdea...]}."
+            )
         messages = [
             {
                 "role": "system",
-                "content": (
-                    "Propose grounded Type B Python coding tasks focusing on storage semantics in tinydb/storages.py "
-                    "(e.g., adding clear() or copy() method to MemoryStorage). "
-                    "Do not propose table naming tasks. "
-                    "Never propose constructor overrides (like __new__). "
-                    "target_files MUST only contain non-test source files from candidates "
-                    "(never include tests/ or protected config files). "
-                    "Each idea MUST be fully implementable by modifying ONLY the candidate's target_files. "
-                    "Do not propose features that require modifying files outside target_files or altering external classes. "
-                    "Return JSON matching {'ideas': [TaskIdea...]}."
-                ),
+                "content": system_prompt,
             },
             {
                 "role": "user",

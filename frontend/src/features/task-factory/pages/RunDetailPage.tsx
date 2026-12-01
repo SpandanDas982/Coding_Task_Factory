@@ -191,10 +191,18 @@ export function RunDetailPage({ runId }: { runId: string }) {
               <Badge
                 variant="outline"
                 className={`text-xs font-mono ${
-                  accepted > 0 ? 'border-success/40 text-success' : 'border-warning/40 text-warning'
+                  accepted > 0
+                    ? 'border-success/40 text-success'
+                    : proposed === 0
+                    ? 'border-muted-foreground/40 text-muted-foreground'
+                    : 'border-warning/40 text-warning'
                 }`}
               >
-                {accepted > 0 ? 'completed' : 'completed (0 accepted)'}
+                {accepted > 0
+                  ? 'completed'
+                  : proposed === 0
+                  ? 'completed (0 proposals)'
+                  : 'completed (0 accepted)'}
               </Badge>
             )}
             {job?.status === 'failed' && (
@@ -360,7 +368,11 @@ export function RunDetailPage({ runId }: { runId: string }) {
                 ) : filteredTasks.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-10 text-muted-foreground text-sm">
-                      {tasks.length === 0 ? 'No tasks recorded for this run' : 'No tasks match the active filters'}
+                      {tasks.length === 0
+                        ? proposed === 0 && !isLoading
+                          ? '0 tasks proposed (no proposals emitted; distinct from rejected tasks)'
+                          : 'No tasks recorded for this run'
+                        : 'No tasks match the active filters'}
                     </TableCell>
                   </TableRow>
                 ) : (
