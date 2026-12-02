@@ -417,12 +417,14 @@ class _SolverAdapter:
         spec: TaskSpec,
         snapshot: Snapshot,
         role: str = "SOLVER_A",
+        feedback: str | None = None,
     ) -> Patch:
         if idea.task_type == "A" and role == "SOLVER_A" and self._stubber.last_source_files:
             return self._solver.extract_type_a_reference(spec, self._stubber.last_source_files)
         stub_files = self._stubber.last_stub_patch.files if self._stubber.last_stub_patch else {}
-        feedback = _build_solver_feedback(spec, stub_files)
-        return self._solver.generate(idea, spec, snapshot, role=role, feedback=feedback)
+        base_guidance = _build_solver_feedback(spec, stub_files)
+        combined_feedback = f"{base_guidance}\nRetry diagnostic: {feedback}" if feedback else base_guidance
+        return self._solver.generate(idea, spec, snapshot, role=role, feedback=combined_feedback)
 
 
 class _TestGenAdapter:
