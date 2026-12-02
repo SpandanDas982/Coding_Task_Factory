@@ -5,6 +5,7 @@ import { RunDetailPage } from './pages/RunDetailPage';
 import { TaskDetailPage } from './pages/TaskDetailPage';
 import { CompareRunsPage } from './pages/CompareRunsPage';
 import { DiversityPage } from './pages/DiversityPage';
+import { IssuePrPage } from './pages/IssuePrPage';
 import { DashboardLayout } from './components/DashboardLayout';
 import { Button } from '@/components/ui/button';
 
@@ -27,6 +28,8 @@ function DashboardRoutes() {
       );
     case 'diversity':
       return <DiversityPage initialRunId={match.params.runId} />;
+    case 'issue-pr':
+      return <IssuePrPage />;
     default:
       return (
         <DashboardLayout title="Page Not Found">

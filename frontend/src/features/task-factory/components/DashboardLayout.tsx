@@ -18,6 +18,7 @@ import {
   PlayCircle,
   Network,
   ArrowLeftRight,
+  GitPullRequest,
   Sun,
   Moon,
   Home,
@@ -83,6 +84,12 @@ export function DashboardLayout({
       href: '/dashboard/compare',
       icon: ArrowLeftRight,
       isActive: pathname.includes('/compare') || pathname.includes('/diff/'),
+    },
+    {
+      title: 'Issue to PR',
+      href: '/dashboard/issue-pr',
+      icon: GitPullRequest,
+      isActive: pathname === '/dashboard/issue-pr',
     },
   ];
 

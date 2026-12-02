@@ -4,12 +4,18 @@
  */
 
 import type {
+  AuthorizedReposResponse,
+  AcceptanceCriterion,
   CreateRunRequest,
   CreateRunResponse,
   DiffResponse,
   DiversityResponse,
+  DraftPRResult,
+  GitHubSessionInfo,
+  IssuePRRunState,
   RunsResponse,
   RunResponse,
+  SelectedRepoInfo,
   TaskResponse,
   TasksResponse,
 } from './types';
@@ -186,6 +192,84 @@ export class TaskFactoryClient {
       this.baseUrl,
       `/runs/${encodeURIComponent(runId)}/diversity`,
       options
+    );
+  }
+
+  async getGitHubSession(options?: RequestOptions): Promise<GitHubSessionInfo> {
+    return request<GitHubSessionInfo>(this.baseUrl, '/github/session', options);
+  }
+
+  async logoutGitHub(options?: RequestOptions): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(this.baseUrl, '/github/logout', { ...options, method: 'POST' });
+  }
+
+  async listGitHubRepos(options?: RequestOptions): Promise<AuthorizedReposResponse> {
+    return request<AuthorizedReposResponse>(this.baseUrl, '/github/repos', options);
+  }
+
+  async selectGitHubRepo(
+    payload: { owner: string; repo: string; branch?: string; installation_id?: number },
+    options?: RequestOptions
+  ): Promise<SelectedRepoInfo> {
+    return request<SelectedRepoInfo>(this.baseUrl, '/github/repos/select', {
+      ...options,
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  async deriveIssueCriteria(
+    payload: {
+      owner: string;
+      repo: string;
+      base_branch: string;
+      base_sha: string;
+      request_text: string;
+      title?: string;
+    },
+    options?: RequestOptions
+  ): Promise<{ title: string; acceptance_criteria: AcceptanceCriterion[] }> {
+    return request<{ title: string; acceptance_criteria: AcceptanceCriterion[] }>(
+      this.baseUrl,
+      '/issue-pr/criteria',
+      { ...options, method: 'POST', body: payload }
+    );
+  }
+
+  async createIssuePrRun(
+    payload: {
+      owner: string;
+      repo: string;
+      base_branch: string;
+      base_sha: string;
+      installation_id?: number;
+      request_text: string;
+      title?: string;
+      acceptance_criteria: AcceptanceCriterion[];
+      idempotency_key?: string;
+    },
+    options?: RequestOptions
+  ): Promise<{ run: IssuePRRunState; deduplicated: boolean }> {
+    return request<{ run: IssuePRRunState; deduplicated: boolean }>(this.baseUrl, '/issue-pr/runs', {
+      ...options,
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  async getIssuePrRun(runId: string, options?: RequestOptions): Promise<IssuePRRunState> {
+    return request<IssuePRRunState>(
+      this.baseUrl,
+      `/issue-pr/runs/${encodeURIComponent(runId)}`,
+      options
+    );
+  }
+
+  async publishIssuePr(runId: string, options?: RequestOptions): Promise<DraftPRResult> {
+    return request<DraftPRResult>(
+      this.baseUrl,
+      `/issue-pr/runs/${encodeURIComponent(runId)}/publish`,
+      { ...options, method: 'POST' }
     );
   }
 }

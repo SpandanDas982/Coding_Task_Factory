@@ -194,3 +194,132 @@ export interface DiversityResponse {
   evidence_status: EvidenceStatus
   comparisons: DiversityComparison[]
 }
+
+export interface GitHubUser {
+  id: number
+  login: string
+  avatar_url: string
+}
+
+export interface GitHubSessionInfo {
+  authenticated: boolean
+  configured: boolean
+  user: GitHubUser | null
+  config_error?: string | null
+}
+
+export interface AuthorizedRepo {
+  id: number
+  owner: string
+  name: string
+  full_name: string
+  default_branch: string
+  html_url: string
+  clone_url: string
+  private: boolean
+  installation_id: number
+  can_push: boolean
+  can_pull: boolean
+}
+
+export interface AuthorizedReposResponse {
+  repos: AuthorizedRepo[]
+  installation_count: number
+  total_repo_count: number
+  eligible_count: number
+  filtered_read_only_count: number
+  diagnostic?: string | null
+}
+
+export interface SelectedRepoInfo {
+  repo: AuthorizedRepo
+  base_branch: string
+  base_sha: string
+  test_setup_ok: boolean
+  test_cmd: string
+  setup_error?: string | null
+}
+
+export interface AcceptanceCriterion {
+  id: string
+  text: string
+}
+
+export interface TestRunEvidence {
+  name: string
+  command: string
+  expected: 'pass' | 'fail'
+  actual: 'pass' | 'fail' | 'timed_out' | 'infra_error' | 'missing_results'
+  exit_code: number
+  timed_out: boolean
+  infra_error?: string | null
+  passed: number
+  failed: number
+  skipped: number
+  errors: number
+  duration_s: number
+  test_ids: string[]
+}
+
+export type IssuePRStatus =
+  | 'queued'
+  | 'running'
+  | 'passed'
+  | 'setup_failed'
+  | 'timed_out'
+  | 'missing_results'
+  | 'original_did_not_fail'
+  | 'patch_failed'
+  | 'regression_failed'
+  | 'gate_failed'
+  | 'stale_base'
+  | 'errored'
+
+export interface IssuePRPublishState {
+  status: 'not_started' | 'pushed' | 'published' | 'failed'
+  branch_name: string
+  head_sha: string
+  base_sha: string
+  pr_number?: number | null
+  pr_url?: string | null
+  draft: boolean
+  push_succeeded: boolean
+  error?: string | null
+}
+
+export interface IssuePRRunState {
+  run_id: string
+  status: IssuePRStatus
+  publish_eligible: boolean
+  owner: string
+  repo: string
+  repo_url: string
+  base_branch: string
+  base_sha: string
+  tested_commit_sha?: string | null
+  installation_id?: number | null
+  request_text: string
+  title: string
+  acceptance_criteria: AcceptanceCriterion[]
+  test_cmd: string
+  before_suite?: TestRunEvidence | null
+  before_acceptance?: TestRunEvidence | null
+  after_acceptance?: TestRunEvidence | null
+  after_suite?: TestRunEvidence | null
+  gate_results: PublicGateResult[]
+  diff_text: string
+  changed_files: string[]
+  error?: string | null
+  publish_state: IssuePRPublishState
+}
+
+export interface DraftPRResult {
+  number: number
+  url: string
+  head_branch: string
+  head_sha: string
+  base_branch: string
+  draft: boolean
+  deduplicated: boolean
+  verified_diff: boolean
+}

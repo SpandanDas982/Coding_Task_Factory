@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from factory.api.github_routes import attach_github_routes
 from factory.api.jobs import BusyRunError, RunJobManager
 from factory.api.schemas import (
     ApiError,
@@ -36,6 +37,7 @@ from factory.api.schemas import (
 )
 from factory.b0.errors import PathValidationError
 from factory.b0.schemas import TaskBundle
+from factory.pipeline import load_env_file
 from factory.storage.store import FileStore
 
 
@@ -61,6 +63,8 @@ def _determine_task_outcome(bundle: TaskBundle) -> TaskOutcome:
 
 def create_app(store: FileStore | None = None) -> FastAPI:
     """Create the read-only FastAPI app backed by `FileStore`."""
+    for env_candidate in (Path(".env"), Path(__file__).resolve().parents[3] / ".env"):
+        load_env_file(env_candidate)
     artifacts_root = os.environ.get("CTF_ARTIFACTS_DIR", "runs")
     active_store = store or FileStore(artifacts_root)
     job_manager = RunJobManager(active_store)
@@ -297,4 +301,5 @@ def create_app(store: FileStore | None = None) -> FastAPI:
             comparisons=[],
         )
 
+    attach_github_routes(app, active_store)
     return app

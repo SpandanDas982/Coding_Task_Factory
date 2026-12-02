@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 export interface RouteMatch {
-  name: 'runs' | 'run-detail' | 'task-detail' | 'compare' | 'diversity' | 'not-found';
+  name: 'runs' | 'run-detail' | 'task-detail' | 'compare' | 'diversity' | 'issue-pr' | 'not-found';
   params: Record<string, string>;
   pathname: string;
 }
@@ -80,6 +80,15 @@ export function matchPath(pathname: string): RouteMatch {
     return {
       name: 'run-detail',
       params: { runId: decodeURIComponent(runDetailMatch[1]) },
+      pathname: cleanPath,
+    };
+  }
+
+  // Issue-to-PR: /dashboard/issue-pr
+  if (cleanPath === '/dashboard/issue-pr') {
+    return {
+      name: 'issue-pr',
+      params: {},
       pathname: cleanPath,
     };
   }
