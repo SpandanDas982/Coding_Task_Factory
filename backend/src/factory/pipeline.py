@@ -225,8 +225,9 @@ class _AnalyzerAdapter:
     def rank_candidates(self, repo_spec: RepoSpec) -> list[Candidate]:
         repo_files = _read_repo_files(repo_spec.local_path, include_tests=True)
         base_cmd = repo_spec.test_cmd.replace("--junitxml=/tmp/out/junit.xml", "").strip()
+        cov_target = "src" if any(p.startswith("src/") for p in repo_files) else "."
         cmd = (
-            f"COVERAGE_FILE=/tmp/.coverage {base_cmd} --cov=src --cov-context=test "
+            f"COVERAGE_FILE=/tmp/.coverage {base_cmd} --cov={cov_target} --cov-context=test "
             f">/tmp/pytest_cov.log 2>&1 && "
             f"COVERAGE_FILE=/tmp/.coverage coverage json -o /tmp/cov.json --show-contexts >/dev/null 2>&1 && "
             f"python3 -c \"import json; d=json.load(open('/tmp/cov.json')); "

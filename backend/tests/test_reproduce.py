@@ -178,3 +178,32 @@ def test_reproduce_cli_tampered_exits_nonzero(tmp_path: Path, capsys: pytest.Cap
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is False
     assert out["passport_valid"] is False
+
+
+def test_default_runner_and_image_constructs_overlay_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from factory.b0.schemas import RunManifest, RunSummary
+    from factory.reproduce import _default_runner_and_image
+
+    artifacts_dir = tmp_path / "artifacts"
+    store = FileStore(artifacts_dir)
+    store.save_run(
+        RunManifest(run_id="run-def", repo_sha="a" * 40, provider_identity="docker", runtime_identity="ctf-img:1"),
+        RunSummary(run_id="run-def"),
+    )
+    passport_path = _save_fixture_task(artifacts_dir, "run-def", "task-001", "B")
+    bundle = store.load_task("run-def", "task-001")
+
+    ws = tmp_path / "ws"
+    checkout = ws / f"reproduce-{'a' * 12}"
+    (checkout / "src").mkdir(parents=True)
+    (checkout / "src" / "mod.py").write_text("def f(): return 0\n", encoding="utf-8")
+
+    monkeypatch.setenv("SANDBOX_PROVIDER", "docker")
+    runner, image = _default_runner_and_image(
+        task_dir=passport_path.parent,
+        bundle=bundle,
+        workspace_root=ws,
+        repo_url="https://github.com/example/repo",
+    )
+    assert image == "ctf-img:1"
+    assert runner.base_files["src/mod.py"] == "def f(): return 0\n"

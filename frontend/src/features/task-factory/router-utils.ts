@@ -15,7 +15,14 @@ export interface RouterContextValue {
 export const RouterContext = React.createContext<RouterContextValue | null>(null);
 
 export function matchPath(pathname: string): RouteMatch {
-  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  const [rawPath, inlineQuery] = pathname.split('?', 2);
+  const cleanPath = rawPath.replace(/\/+$/, '') || '/';
+  const search =
+    inlineQuery !== undefined
+      ? `?${inlineQuery}`
+      : typeof window !== 'undefined'
+        ? window.location.search
+        : '';
 
   // Task detail: /dashboard/runs/:runId/tasks/:taskId
   const taskDetailMatch = cleanPath.match(/^\/dashboard\/runs\/([^/]+)\/tasks\/([^/]+)$/);
@@ -54,9 +61,15 @@ export function matchPath(pathname: string): RouteMatch {
     };
   }
   if (cleanPath === '/dashboard/compare') {
+    const query = new URLSearchParams(search);
+    const params: Record<string, string> = {};
+    const runA = query.get('runA');
+    const runB = query.get('runB');
+    if (runA) params.runA = runA;
+    if (runB) params.runB = runB;
     return {
       name: 'compare',
-      params: {},
+      params,
       pathname: cleanPath,
     };
   }

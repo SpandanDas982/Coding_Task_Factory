@@ -1,21 +1,6 @@
 import * as React from 'react';
-import CircularCarousel from '@/components/HeroCarousel';
 import './App.css';
-import FlexCarousel from '@/components/NewCarousel';
 import { DashboardApp } from '@/features/task-factory/DashboardApp';
-
-const items = [
-  { src: 'OIF.webp', alt: 'Mist drifting through a valley', title: 'Valley', subtitle: 'Landscape' },
-  { src: 'OIP (1).webp', alt: 'A studio portrait', title: 'Portrait', subtitle: 'Studio' },
-  { src: 'OIP (2).webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
-  { src: 'OIP.webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
-  { src: 'th.webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
-  { src: 'OIF.webp', alt: 'Mist drifting through a valley', title: 'Valley', subtitle: 'Landscape' },
-  { src: 'OIP (1).webp', alt: 'A studio portrait', title: 'Portrait', subtitle: 'Studio' },
-  { src: 'OIP (2).webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
-  { src: 'OIP.webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
-  { src: 'th.webp', alt: 'Glass towers from street level', title: 'Towers', subtitle: 'Architecture' },
-];
 
 function App() {
   const [pathname, setPathname] = React.useState<string>(() =>

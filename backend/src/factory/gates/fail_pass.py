@@ -59,13 +59,19 @@ def _extract_safe_exception_summary(res: SandboxResult) -> str:
     lines: list[str] = []
     for raw in combined.splitlines():
         stripped = raw.strip()
-        if not stripped:
+        if not stripped or not stripped.startswith("E "):
             continue
-        if stripped.startswith("E "):
-            msg = stripped[2:].strip()
-            if msg and not msg.startswith("assert ") and "assert " not in msg.lower():
-                if msg not in lines:
-                    lines.append(msg)
+        msg = stripped[2:].strip()
+        low = msg.lower()
+        if (
+            not msg
+            or msg.startswith(("-", "+", "?", "..."))
+            or low.startswith(("assert ", "where ", "full diff:", "assertionerror"))
+            or "assert " in low
+        ):
+            continue
+        if msg not in lines:
+            lines.append(msg)
     return "; ".join(lines[:3])
 
 

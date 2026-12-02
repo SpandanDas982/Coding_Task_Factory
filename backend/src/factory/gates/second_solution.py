@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from factory.b0.errors import (
+    BudgetExhaustedError,
+    ReplayMismatchError,
+    SandboxInfraError,
+    SecurityPolicyError,
+)
 from factory.b0.schemas import GateResult
 from factory.gates.base import GateContext, check_sandbox_outcome, run_sandbox_tests
 
@@ -19,6 +25,8 @@ class SecondSolutionGate:
                 if patch and patch.files:
                     ctx.bundle = ctx.bundle.model_copy(update={"second_patch": patch})
                     bundle = ctx.bundle
+            except (BudgetExhaustedError, ReplayMismatchError, SecurityPolicyError, SandboxInfraError):
+                raise
             except Exception as exc:
                 return GateResult(
                     gate=self.name,

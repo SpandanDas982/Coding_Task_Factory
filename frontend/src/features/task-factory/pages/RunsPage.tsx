@@ -43,6 +43,7 @@ export function RunsPage() {
   const [repoSha, setRepoSha] = React.useState<string>('096c8d42545d3b68ea21a4f890fb2b2d8979c0bd');
   const [taskType, setTaskType] = React.useState<TaskType>('B');
   const [taskCount, setTaskCount] = React.useState<number>(1);
+  const [runToken, setRunToken] = React.useState<string>('');
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
   const idempotencyKeyRef = React.useRef<string>('');
@@ -63,13 +64,17 @@ export function RunsPage() {
       setSubmitError(null);
       setIsSubmitting(true);
       try {
-        const res = await createRun({
-          repo_url: repoUrl.trim(),
-          repo_sha: repoSha.trim(),
-          task_type: taskType,
-          tasks: Math.min(5, Math.max(1, Number(taskCount) || 1)),
-          idempotency_key: idempotencyKeyRef.current || undefined,
-        });
+        const token = runToken.trim();
+        const res = await createRun(
+          {
+            repo_url: repoUrl.trim(),
+            repo_sha: repoSha.trim(),
+            task_type: taskType,
+            tasks: Math.min(5, Math.max(1, Number(taskCount) || 1)),
+            idempotency_key: idempotencyKeyRef.current || undefined,
+          },
+          token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
+        );
         setShowNewRun(false);
         navigate(`/dashboard/runs/${encodeURIComponent(res.run_id)}`);
       } catch (err: unknown) {
@@ -78,7 +83,7 @@ export function RunsPage() {
         setIsSubmitting(false);
       }
     },
-    [isSubmitting, navigate, repoSha, repoUrl, taskCount, taskType]
+    [isSubmitting, navigate, repoSha, repoUrl, runToken, taskCount, taskType]
   );
 
   React.useEffect(() => {
@@ -256,6 +261,21 @@ export function RunsPage() {
                     className="bg-muted/30 border-border/40 text-xs font-mono"
                   />
                 </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="new-run-token" className="text-xs font-medium text-foreground">
+                  Run Token (optional, required if <code className="font-mono">CTF_RUN_TOKEN</code> is set)
+                </label>
+                <Input
+                  id="new-run-token"
+                  type="password"
+                  value={runToken}
+                  onChange={(e) => setRunToken(e.target.value)}
+                  placeholder="Bearer token"
+                  autoComplete="off"
+                  className="bg-muted/30 border-border/40 text-xs font-mono"
+                />
               </div>
 
               <div className="flex justify-end gap-2 pt-1">

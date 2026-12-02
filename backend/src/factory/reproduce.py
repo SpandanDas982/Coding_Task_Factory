@@ -52,8 +52,8 @@ def _default_runner_and_image(
     image_override: str | None = None,
 ) -> tuple[SandboxRunner, str]:
     from factory.b2 import ConTreeSandboxBackend, DockerSandboxBackend, IsolatedSandboxRunner
-    from factory.b3 import RepoIngestor
-    from factory.pipeline import _read_repo_files
+    from factory.b3.ingestor import SubprocessGitClient
+    from factory.pipeline import _RepoOverlaySandbox, _read_repo_files
 
     run_dir = task_dir.parent.parent
     manifest_path = run_dir / "manifest.json"
@@ -61,18 +61,36 @@ def _default_runner_and_image(
     if manifest_path.is_file():
         manifest = RunManifest.model_validate(json.loads(manifest_path.read_text(encoding="utf-8")))
 
-    eff_url = repo_url or (manifest.repo_url if manifest else "")
-    eff_sha = repo_sha or (bundle.snapshot.repo_sha if bundle.snapshot else "") or (manifest.repo_sha if manifest else "")
+    job_repo_url = ""
+    job_path = run_dir / "job.json"
+    if job_path.is_file():
+        try:
+            job_repo_url = str(json.loads(job_path.read_text(encoding="utf-8")).get("repo_url", ""))
+        except Exception:
+            job_repo_url = ""
+
+    eff_url = repo_url or job_repo_url
+    eff_sha = repo_sha or (manifest.repo_sha if manifest else "")
     if not eff_url or not eff_sha:
         raise ValueError("Missing repo_url or repo_sha for live runner reproduction")
 
-    ingestor = RepoIngestor()
-    snapshot = ingestor.ingest(eff_url, eff_sha, workspace_root)
-    base_files = _read_repo_files(snapshot.local_path, include_tests=True)
-    backend = DockerSandboxBackend() if os.getenv("CTF_RUNNER_BACKEND") == "docker" else ConTreeSandboxBackend()
-    runner = IsolatedSandboxRunner(backend=backend, base_files=base_files)
-    image = image_override or (manifest.env_id if manifest and manifest.env_id else "python:3.12-slim")
-    return runner, image
+    checkout_dir = workspace_root / f"reproduce-{eff_sha[:12]}"
+    if not checkout_dir.exists():
+        checkout_dir.parent.mkdir(parents=True, exist_ok=True)
+        SubprocessGitClient().clone_and_checkout(eff_url, eff_sha, checkout_dir)
+
+    base_files = _read_repo_files(str(checkout_dir), include_tests=True)
+    use_contree = (
+        os.getenv("CTF_RUNNER_BACKEND", "").strip().lower() == "contree"
+        or os.getenv("SANDBOX_PROVIDER", "").strip().lower() == "contree"
+    )
+    backend = ConTreeSandboxBackend() if use_contree else DockerSandboxBackend()
+    overlay_runner = _RepoOverlaySandbox(IsolatedSandboxRunner(backend=backend))
+    overlay_runner.base_files = base_files
+    image = image_override or (
+        manifest.runtime_identity if manifest and manifest.runtime_identity else "python:3.12-slim"
+    )
+    return overlay_runner, image
 
 
 def reproduce_task(

@@ -304,7 +304,11 @@
         const tr = document.createElement('tr');
         tr.className = 'clickable';
         const verdicts = Object.entries(t.gate_verdicts || {}).map(([g, v]) => `${g}:${v}`).join(' ');
-        tr.innerHTML = `<td>${t.task_id}</td><td>Type ${t.task_type}</td><td>${t.title}</td><td>${verdicts}</td>`;
+        for (const val of [t.task_id, `Type ${t.task_type}`, t.title, verdicts]) {
+          const td = document.createElement('td');
+          td.textContent = val == null ? '' : String(val);
+          tr.appendChild(td);
+        }
         tr.onclick = () => loadTask(runId, t.task_id);
         tbody.appendChild(tr);
       }

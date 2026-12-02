@@ -41,13 +41,20 @@ from factory.storage.store import FileStore
 
 def _determine_task_outcome(bundle: TaskBundle) -> TaskOutcome:
     """Determine outcome for task bundle without inventing acceptance from one gate."""
+    if bundle.error:
+        return "errored"
     if not bundle.gate_results:
         return "unknown"
     if any(g.verdict == "error" for g in bundle.gate_results):
         return "errored"
     if any(g.verdict == "fail" for g in bundle.gate_results):
         return "rejected"
-    if len(bundle.gate_results) >= 7 and all(g.verdict == "pass" for g in bundle.gate_results):
+    allowed_verdicts = {"pass", "skip"} if bundle.idea.task_type == "A" else {"pass"}
+    if (
+        len(bundle.gate_results) >= 7
+        and all(g.verdict in allowed_verdicts for g in bundle.gate_results)
+        and any(g.verdict == "pass" for g in bundle.gate_results)
+    ):
         return "accepted"
     return "unknown"
 

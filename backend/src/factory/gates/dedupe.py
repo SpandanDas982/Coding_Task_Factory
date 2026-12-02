@@ -6,6 +6,12 @@ import math
 import re
 from collections import Counter
 
+from factory.b0.errors import (
+    BudgetExhaustedError,
+    ReplayMismatchError,
+    SandboxInfraError,
+    SecurityPolicyError,
+)
 from factory.b0.schemas import GateResult
 from factory.gates.base import GateContext
 
@@ -90,6 +96,8 @@ class DedupeGate:
             vectors = emb_res.vectors
             if len(vectors) != len(ctx.existing_specs) + 1:
                 used_method = "tfidf_fallback"
+        except (BudgetExhaustedError, ReplayMismatchError, SecurityPolicyError, SandboxInfraError):
+            raise
         except Exception:
             used_method = "tfidf_fallback"
 
