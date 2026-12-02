@@ -53,6 +53,22 @@ def _test_outcome(tests_dict: dict[str, str], expected_id: str) -> str | None:
     return None
 
 
+def _extract_safe_exception_summary(res: SandboxResult) -> str:
+    """Extract sanitized exception lines from sandbox output without leaking test assertions."""
+    combined = "\n".join(part for part in (res.stdout_tail, res.stderr_tail) if part)
+    lines: list[str] = []
+    for raw in combined.splitlines():
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("E "):
+            msg = stripped[2:].strip()
+            if msg and not msg.startswith("assert ") and "assert " not in msg.lower():
+                if msg not in lines:
+                    lines.append(msg)
+    return "; ".join(lines[:3])
+
+
 def _reference_passed_with_evidence(res: SandboxResult, expected_ids: list[str]) -> bool:
     """Return True when reference exited 0 and collected passing test evidence."""
     if res.exit_code != 0:
@@ -114,6 +130,9 @@ class FailPassGate:
                 detail_msg += f" Failing tests: {sorted(failed)}."
             elif not ref_res.tests and not ref_res.actual_test_ids:
                 detail_msg += " No test evidence collected."
+            err_summary = _extract_safe_exception_summary(ref_res)
+            if err_summary:
+                detail_msg += f" Error: {err_summary}."
             return GateResult(
                 gate=self.name,
                 verdict="fail",

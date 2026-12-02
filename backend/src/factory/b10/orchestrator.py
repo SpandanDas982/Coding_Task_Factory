@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+import re
 import time
 from pathlib import Path
 from typing import Any, Literal
@@ -83,6 +85,27 @@ def route_retry_target(gate_results: list[GateResult]) -> RetryTarget:
     ):
         return "spec"
     return "reject"
+
+
+def _build_safe_solver_feedback(gate_results: list[GateResult]) -> str | None:
+    """Build spec-grounded retry feedback without leaking hidden test names or assertions."""
+    failed = [g for g in gate_results if g.verdict == "fail"]
+    if not failed:
+        return None
+    parts: list[str] = []
+    for g in failed:
+        detail = re.sub(r"\s*Failing tests:\s*\[[^\]]*\]\.?", "", g.detail or "").strip()
+        lines = [
+            ln for ln in detail.splitlines()
+            if "test_" not in ln and "tests/" not in ln and "assert " not in ln.lower()
+        ]
+        cleaned = " ".join(ln.strip() for ln in lines if ln.strip())
+        code = g.reason_code or g.gate
+        if cleaned:
+            parts.append(f"{code}: {cleaned}")
+        else:
+            parts.append(f"{code}: Previous reference solution failed gate {g.gate}; re-check the spec and base class signatures.")
+    return " | ".join(parts) if parts else None
 
 
 class Orchestrator:
@@ -308,6 +331,7 @@ class Orchestrator:
         gate_results: list[GateResult] = []
         arena_result = None
         history: list[dict[str, Any]] = []
+        solver_feedback: str | None = None
         retry_time_s = 0.0
 
         while True:
@@ -321,7 +345,15 @@ class Orchestrator:
                 else:
                     _, snapshot = self._stubber.build_stub_and_snapshot(spec, repo_spec)
                 if ref_patch is None:
-                    ref_patch = self._solver.generate(current_idea, spec, snapshot, role="SOLVER_A")
+                    sig = inspect.signature(self._solver.generate)
+                    if "feedback" in sig.parameters or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+                    ):
+                        ref_patch = self._solver.generate(
+                            current_idea, spec, snapshot, role="SOLVER_A", feedback=solver_feedback
+                        )
+                    else:
+                        ref_patch = self._solver.generate(current_idea, spec, snapshot, role="SOLVER_A")
                 if tests is None:
                     tests = self._test_gen.generate(current_idea, spec, snapshot)
 
@@ -435,6 +467,7 @@ class Orchestrator:
                     if arena_result is not None and arena_result.witness_refs:
                         tests = self._test_gen.repair(spec, snapshot, tests, arena_result)
                     else:
+                        solver_feedback = _build_safe_solver_feedback(gate_results)
                         ref_patch = None
                         second_patch = None
                         tests = None
