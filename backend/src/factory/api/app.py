@@ -267,7 +267,8 @@ def create_app(store: FileStore | None = None) -> FastAPI:
 
         # Check task gates for recorded empty candidate comparison set
         tasks_dir = run_dir / "tasks"
-        has_empty_candidate_record = False
+        g5_count = 0
+        empty_g5_count = 0
         if tasks_dir.is_dir() and not tasks_dir.is_symlink():
             for p in sorted(tasks_dir.iterdir()):
                 if not p.is_dir() or p.is_symlink() or not (p / "task.json").is_file():
@@ -275,12 +276,14 @@ def create_app(store: FileStore | None = None) -> FastAPI:
                 try:
                     bundle = active_store.load_task(run_id, p.name)
                     for g in bundle.gate_results:
-                        if g.gate == "G5" and "No existing specs to compare against" in (g.detail or ""):
-                            has_empty_candidate_record = True
+                        if g.gate == "G5":
+                            g5_count += 1
+                            if "No existing specs to compare against" in (g.detail or ""):
+                                empty_g5_count += 1
                 except Exception:
                     pass
 
-        if has_empty_candidate_record:
+        if g5_count > 0 and empty_g5_count == g5_count:
             return DiversityResponse(
                 run_id=run_id,
                 evidence_status="no_candidates",

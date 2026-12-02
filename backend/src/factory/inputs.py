@@ -64,7 +64,16 @@ def gather_run_inputs(
 
         if exclude_run_id and run_id == exclude_run_id:
             continue
-        if _is_replay_copy(run_id, data):
+        manifest_path = task_path.parent.parent.parent / "manifest.json"
+        manifest_data: dict[str, Any] = {}
+        if manifest_path.is_file():
+            try:
+                manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except Exception:
+                manifest_data = {}
+        if manifest_data.get("mode") == "replay" or manifest_data.get("source_run_id") or _is_replay_copy(run_id, data):
+            continue
+        if repo_spec is not None and manifest_data.get("repo_sha") and manifest_data.get("repo_sha") != repo_spec.sha:
             continue
         if not _is_accepted_task(data):
             continue
@@ -95,7 +104,7 @@ def gather_run_inputs(
         for sig in spec.get("interface", []):
             if isinstance(sig, dict) and sig.get("name"):
                 sym_set.add(sig["name"])
-        cand_sym = idea.get("candidate", {}).get("symbol")
+        cand_sym = (idea.get("candidate") or {}).get("symbol")
         if cand_sym:
             sym_set.add(cand_sym)
 
@@ -197,7 +206,7 @@ def _recover_legacy_inputs(artifacts_dir: Path, source_run_id: str, source_mtime
         for sig in spec.get("interface", []):
             if isinstance(sig, dict) and sig.get("name"):
                 sym_set.add(sig["name"])
-        cand_sym = idea.get("candidate", {}).get("symbol")
+        cand_sym = (idea.get("candidate") or {}).get("symbol")
         if cand_sym:
             sym_set.add(cand_sym)
 

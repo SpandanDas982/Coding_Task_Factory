@@ -232,7 +232,7 @@ class _AnalyzerAdapter:
             f"COVERAGE_FILE=/tmp/.coverage coverage json -o /tmp/cov.json --show-contexts >/dev/null 2>&1 && "
             f"python3 -c \"import json; d=json.load(open('/tmp/cov.json')); "
             f"print(json.dumps({{'files':{{k:{{'contexts':{{ln:ns for ln,ns in v.get('contexts',{{}}).items() if ns and ns!=['']}}}} "
-            f"for k,v in d.get('files',{{}}).items()}}}}, separators=(',', ':')))\""
+            f"for k,v in d.get('files',{{}}).items() if not k.startswith('tests/')}}}}, separators=(',', ':')))\""
         )
         res = self._sandbox.run(repo_spec.image_tag, Patch(files=repo_files), cmd, 120)
         json_line = next(
@@ -390,10 +390,6 @@ def _build_solver_feedback(
                 stub_parts.append(f"--- {p} ---\n{stub_files[p]}")
     stub_note = ("\n" + "\n".join(stub_parts)) if stub_parts else ""
 
-    table_convention = ""
-    if any("table" in s.name.lower() for s in spec.interface):
-        table_convention = " In TinyDB, note internal call convention: table_class(self.storage, name, **kwargs) with storage first."
-
     return (
         f"Return the COMPLETE file preserving all existing imports, classes, and other functions "
         f"while implementing {symbols}. Strictly adhere to all requirements ({req_text}) "
@@ -402,7 +398,7 @@ def _build_solver_feedback(
         f"Ensure methods return the expected object (e.g. methods returning self must return self, not None). "
         f"If any requirement specifies an optional parameter or default behavior when an argument is omitted, "
         f"ensure the signature in your implementation provides that default value. "
-        f"Ensure valid Python syntax with properly enclosed docstrings.{table_convention}"
+        f"Ensure valid Python syntax with properly enclosed docstrings."
         f"{stub_note}"
     )
 
@@ -444,9 +440,7 @@ class _TestGenAdapter:
                 "(e.g., `import pytest` and importing the target symbol from the package under `src`). "
                 "Never test or call __new__ directly. Test only public methods and standard instantiation. "
                 "Do not import non-existent constants or symbols not present in the package. "
-                "If using storage classes like MemoryStorage, pass the class (e.g. storage=MemoryStorage), not an instance. "
                 "Test ONLY the public behaviors defined in the spec requirements. "
-                "In TinyDB, tables() only lists tables with written documents, and storage data is a dict keyed by doc_id (not a list). "
                 "Do NOT use @pytest.mark.parametrize; write explicit individual test functions so each test has an exact 1:1 test_id. "
                 "Use `pytest.approx` for float comparisons."
             ),

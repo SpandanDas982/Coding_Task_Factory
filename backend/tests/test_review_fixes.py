@@ -138,3 +138,78 @@ def test_verify_github_destination_rejects_non_github_urls() -> None:
 
     with pytest.raises(ValueError, match="github.com"):
         verify_github_destination("https://gitlab.com/org/repo")
+
+
+def test_contree_polling_fallback_on_events_unavailable(tmp_path: Any) -> None:
+    from types import SimpleNamespace
+    from factory.b2.contree import ConTreeSandboxBackend
+    from factory.b2.policy import SandboxPolicy
+
+    calls: list[dict[str, Any]] = []
+
+    class _FakeClient:
+        def __enter__(self) -> "_FakeClient":
+            return self
+
+        def __exit__(self, *a: Any) -> None:
+            return None
+
+        def resolve_image(self, ref: str) -> str:
+            return "00000000-0000-0000-0000-000000000001"
+
+        def spawn_instance(self, *a: Any, **kw: Any) -> Any:
+            return SimpleNamespace(uuid="op-1")
+
+        def wait_operation(self, op_id: str, follow_events: bool = True) -> Any:
+            calls.append({"op_id": op_id, "follow_events": follow_events})
+            if follow_events:
+                raise RuntimeError("Events not yet available")
+            state = SimpleNamespace(exit_code=0, timed_out=False)
+            res = SimpleNamespace(state=state, stdout=None, stderr=None)
+            return SimpleNamespace(metadata=SimpleNamespace(result=res))
+
+    backend = ConTreeSandboxBackend(client_factory=lambda: _FakeClient())
+    out = backend.execute("python:3.12-slim", tmp_path, "pytest -q", 30, SandboxPolicy())
+    assert out.exit_code == 0
+    assert calls == [
+        {"op_id": "op-1", "follow_events": True},
+        {"op_id": "op-1", "follow_events": False},
+    ]
+
+
+def test_gather_run_inputs_filters_by_repo_sha(tmp_path: Any) -> None:
+    from factory.b0.schemas import RepoSpec, RunManifest, RunSummary
+    from factory.inputs import gather_run_inputs
+    from factory.storage.store import FileStore
+
+    store = FileStore(tmp_path / "artifacts")
+    sha_a = "a" * 40
+    sha_b = "b" * 40
+    for rid, sha, title in (("run-a", sha_a, "Task A"), ("run-b", sha_b, "Task B")):
+        store.save_run(
+            RunManifest(run_id=rid, repo_sha=sha, provider_identity="docker", runtime_identity="img"),
+            RunSummary(run_id=rid, proposed=1, accepted=1),
+        )
+        b = _sample_bundle("B").model_copy(
+            update={
+                "run_id": rid,
+                "idea": TaskIdea(candidate_id="c1", task_type="B", title=title, rationale="Why", target_files=["src/m.py"]),
+                "gate_results": [GateResult(gate=f"G{i}", verdict="pass") for i in range(1, 8)],
+            }
+        )
+        store.save_task(b, run_id=rid)
+
+    spec_a = RepoSpec(
+        name="repo-a",
+        url="https://github.com/org/repo-a",
+        sha=sha_a,
+        local_path=str(tmp_path),
+        license="MIT",
+        image_tag="img",
+        image_digest="sha256:1",
+        test_cmd="pytest -q",
+        baseline_ok=True,
+        baseline_duration_s=0.1,
+    )
+    inputs = gather_run_inputs(tmp_path / "artifacts", repo_spec=spec_a)
+    assert inputs.existing_titles == ["Task A"]
