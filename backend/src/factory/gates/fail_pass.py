@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from factory.b0.schemas import GateResult, SandboxResult
 from factory.gates.base import (
     GateContext,
@@ -53,6 +55,9 @@ def _test_outcome(tests_dict: dict[str, str], expected_id: str) -> str | None:
     return None
 
 
+_SAFE_EXC_LINE_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning)):\s+(.+)$")
+
+
 def _extract_safe_exception_summary(res: SandboxResult) -> str:
     """Extract sanitized exception lines from sandbox output without leaking test assertions."""
     combined = "\n".join(part for part in (res.stdout_tail, res.stderr_tail) if part)
@@ -62,13 +67,10 @@ def _extract_safe_exception_summary(res: SandboxResult) -> str:
         if not stripped or not stripped.startswith("E "):
             continue
         msg = stripped[2:].strip()
-        low = msg.lower()
-        if (
-            not msg
-            or msg.startswith(("-", "+", "?", "..."))
-            or low.startswith(("assert ", "where ", "full diff:", "assertionerror"))
-            or "assert " in low
-        ):
+        m = _SAFE_EXC_LINE_RE.match(msg)
+        if not m or m.group(1).endswith("AssertionError"):
+            continue
+        if "assert " in msg.lower():
             continue
         if msg not in lines:
             lines.append(msg)

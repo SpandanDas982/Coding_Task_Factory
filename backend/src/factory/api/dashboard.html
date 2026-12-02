@@ -331,17 +331,37 @@
       pb.appendChild(badge(pv.valid ? 'Passport Verified' : 'Passport Invalid', pv.valid ? 'pass' : 'fail'));
       pb.appendChild(badge(data.hidden_redacted ? 'Hidden Grading Artifacts Redacted' : 'Exposed'));
 
-      document.getElementById('gateRows').innerHTML = (t.gate_results || []).map(
-        g => `<tr><td>${g.gate}</td><td><span class="badge ${g.verdict}">${g.verdict}</span></td><td>${g.reason_code || ''}</td><td>${g.detail || ''}</td></tr>`
-      ).join('');
+      const gateBody = document.getElementById('gateRows');
+      gateBody.innerHTML = '';
+      for (const g of (t.gate_results || [])) {
+        const tr = document.createElement('tr');
+        const tdGate = document.createElement('td');
+        tdGate.textContent = g.gate == null ? '' : String(g.gate);
+        const tdVerdict = document.createElement('td');
+        tdVerdict.appendChild(badge(g.verdict || '', g.verdict || ''));
+        const tdReason = document.createElement('td');
+        tdReason.textContent = g.reason_code || '';
+        const tdDetail = document.createElement('td');
+        tdDetail.textContent = g.detail || '';
+        tr.append(tdGate, tdVerdict, tdReason, tdDetail);
+        gateBody.appendChild(tr);
+      }
 
       document.getElementById('arenaBox').textContent = t.arena_result
         ? JSON.stringify(t.arena_result, null, 2)
         : 'No Arena evidence.';
 
-      document.getElementById('evalRows').innerHTML = (t.eval_results || []).map(
-        e => `<tr><td>${e.role}</td><td>${e.model}</td><td>${e.status}</td><td>${e.resolved === null ? 'N/A' : e.resolved}</td><td>${e.tokens}</td></tr>`
-      ).join('');
+      const evalBody = document.getElementById('evalRows');
+      evalBody.innerHTML = '';
+      for (const e of (t.eval_results || [])) {
+        const tr = document.createElement('tr');
+        for (const val of [e.role, e.model, e.status, e.resolved === null ? 'N/A' : e.resolved, e.tokens]) {
+          const td = document.createElement('td');
+          td.textContent = val == null ? '' : String(val);
+          tr.appendChild(td);
+        }
+        evalBody.appendChild(tr);
+      }
     }
 
     async function loadDiff() {

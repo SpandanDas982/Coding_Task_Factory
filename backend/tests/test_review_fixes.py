@@ -98,3 +98,43 @@ def test_gates_propagate_budget_exhausted_error() -> None:
     ctx_g5 = GateContext(bundle=bundle, sandbox=None, llm=_BudgetEmbedLLM(), existing_specs=["prior spec"])
     with pytest.raises(BudgetExhaustedError):
         DedupeGate().run(ctx_g5)
+
+
+def test_reproduce_rejects_invalid_sha_and_policy_runtime_identity(tmp_path: Any, monkeypatch: Any) -> None:
+    from factory.b0.schemas import RunManifest, RunSummary
+    from factory.reproduce import _default_runner_and_image
+    from factory.storage.store import FileStore
+
+    store = FileStore(tmp_path / "artifacts")
+    store.save_run(
+        RunManifest(run_id="run-pol", repo_sha="a" * 40, provider_identity="docker", runtime_identity="net=1:nonroot=1"),
+        RunSummary(run_id="run-pol"),
+    )
+    bundle = _sample_bundle("B")
+    ws = tmp_path / "ws"
+    (ws / f"reproduce-{'a' * 12}" / "src").mkdir(parents=True)
+
+    monkeypatch.delenv("CONTREE_IMAGE", raising=False)
+    _, image = _default_runner_and_image(
+        task_dir=tmp_path / "artifacts" / "run-pol" / "tasks" / "task-001",
+        bundle=bundle,
+        workspace_root=ws,
+        repo_url="https://github.com/example/repo",
+    )
+    assert image == "python:3.12-slim"
+
+    with pytest.raises(ValueError, match="Invalid repo_sha"):
+        _default_runner_and_image(
+            task_dir=tmp_path / "artifacts" / "run-pol" / "tasks" / "task-001",
+            bundle=bundle,
+            workspace_root=ws,
+            repo_url="https://github.com/example/repo",
+            repo_sha="../evil",
+        )
+
+
+def test_verify_github_destination_rejects_non_github_urls() -> None:
+    from factory.api.jobs import verify_github_destination
+
+    with pytest.raises(ValueError, match="github.com"):
+        verify_github_destination("https://gitlab.com/org/repo")

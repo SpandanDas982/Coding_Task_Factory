@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,8 @@ def _default_runner_and_image(
     eff_sha = repo_sha or (manifest.repo_sha if manifest else "")
     if not eff_url or not eff_sha:
         raise ValueError("Missing repo_url or repo_sha for live runner reproduction")
+    if not re.fullmatch(r"[0-9a-fA-F]{7,40}", eff_sha):
+        raise ValueError(f"Invalid repo_sha for live runner reproduction: {eff_sha!r}")
 
     checkout_dir = workspace_root / f"reproduce-{eff_sha[:12]}"
     if not checkout_dir.exists():
@@ -87,9 +90,9 @@ def _default_runner_and_image(
     backend = ConTreeSandboxBackend() if use_contree else DockerSandboxBackend()
     overlay_runner = _RepoOverlaySandbox(IsolatedSandboxRunner(backend=backend))
     overlay_runner.base_files = base_files
-    image = image_override or (
-        manifest.runtime_identity if manifest and manifest.runtime_identity else "python:3.12-slim"
-    )
+    runtime_id = (manifest.runtime_identity or "").strip() if manifest else ""
+    looks_like_image = bool(runtime_id) and "=" not in runtime_id and not runtime_id.startswith("-") and " " not in runtime_id
+    image = image_override or (runtime_id if looks_like_image else "") or os.getenv("CONTREE_IMAGE", "").strip() or "python:3.12-slim"
     return overlay_runner, image
 
 
