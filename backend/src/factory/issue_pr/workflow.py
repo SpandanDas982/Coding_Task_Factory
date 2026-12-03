@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 from factory.b0.config import BudgetConfig
 from factory.b0.contracts import LLMClient, SandboxRunner
-from factory.b0.errors import BudgetExhaustedError, FactoryError, PathValidationError
+from factory.b0.errors import BudgetExhaustedError, FactoryError, PathValidationError, SchemaValidationError
 from factory.b0.schemas import (
     GateResult,
     Patch,
@@ -212,7 +212,48 @@ def _make_snapshot(source_files: dict[str, str], base_sha: str) -> Snapshot:
     )
 
 
-def _generate_patch_and_tests(
+def _hash_files(files: dict[str, str]) -> dict[str, str]:
+    return {k: hashlib.sha256(v.encode("utf-8", errors="replace")).hexdigest() for k, v in sorted(files.items())}
+
+
+def _hash_patch(patch: Patch) -> str:
+    h = hashlib.sha256()
+    for k in sorted(patch.files.keys()):
+        h.update(k.encode("utf-8"))
+        h.update(patch.files[k].encode("utf-8", errors="replace"))
+    return h.hexdigest()
+
+
+def _normalize_test_suite(tests: TestSuite, *, project_subdir: str, ac_test_dir: str) -> TestSuite:
+    normalized_test_files: dict[str, str] = {}
+    for raw_path, content in tests.files.items():
+        norm = raw_path.replace("\\", "/").lstrip("/")
+        if project_subdir != "." and not norm.startswith(f"{ac_test_dir}/"):
+            sub = norm[len("tests/") :] if norm.startswith("tests/") else Path(norm).name
+            normalized_test_files[f"{ac_test_dir}/{sub}"] = content
+        else:
+            normalized_test_files[norm] = content
+    first_rel = next(iter(normalized_test_files.keys()), f"{ac_test_dir}/test_ac.py")
+    if project_subdir != "." and first_rel.startswith(f"{project_subdir}/"):
+        first_rel = first_rel[len(f"{project_subdir}/") :]
+    norm_ids = [tid if "::" in tid else f"{first_rel}::{tid}" for tid in tests.test_ids]
+    return TestSuite(files=normalized_test_files, test_ids=norm_ids)
+
+
+def _build_ac_cmd(test_files: dict[str, str], project_subdir: str) -> str:
+    rel_test_paths = [
+        shlex.quote(
+            p[len(f"{project_subdir}/") :]
+            if project_subdir != "." and p.startswith(f"{project_subdir}/")
+            else p
+        )
+        for p in sorted(test_files.keys())
+    ]
+    ac_pytest = 'PYTHONPATH=src:. pytest -o addopts="" -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml ' + " ".join(rel_test_paths)
+    return ac_pytest if project_subdir == "." else f"cd {project_subdir} && {ac_pytest}"
+
+
+def _prepare_task_inputs(
     repo_files: dict[str, str],
     base_sha: str,
     title: str,
@@ -222,10 +263,9 @@ def _generate_patch_and_tests(
     *,
     additional_context: str = "",
     project_subdir: str = ".",
-    ac_test_dir: str = "tests",
     localization: LocalizationResult | None = None,
     repo_dir: Path | None = None,
-) -> tuple[TaskIdea, TaskSpec, Snapshot, str, Patch, TestSuite]:
+) -> tuple[TaskIdea, TaskSpec, Snapshot, str, dict[str, str]]:
     prefix = "" if project_subdir == "." else f"{project_subdir}/"
     source_files = {
         k: v
@@ -246,12 +286,7 @@ def _generate_patch_and_tests(
     if not loc.sufficient or not loc.editable_files:
         raise FactoryError(loc.reason or "Insufficient repository context for patch generation.")
     target_files = list(loc.editable_files)
-    idea = TaskIdea(
-        title=title,
-        task_type="B",
-        rationale=full_request,
-        target_files=target_files,
-    )
+    idea = TaskIdea(title=title, task_type="B", rationale=full_request, target_files=target_files)
     spec = TaskSpec(
         title=title,
         description=full_request,
@@ -267,20 +302,40 @@ def _generate_patch_and_tests(
     ).strip()
     if additional_context.strip():
         context_feedback = f"Additional context:\n{additional_context.strip()}\n\n{context_feedback}".strip()
-    tests = TestGenerator(llm).generate(idea, spec, snapshot, feedback=context_feedback)
-    normalized_test_files: dict[str, str] = {}
-    for raw_path, content in tests.files.items():
-        norm = raw_path.replace("\\", "/").lstrip("/")
-        if project_subdir != "." and not norm.startswith(f"{ac_test_dir}/"):
-            sub = norm[len("tests/") :] if norm.startswith("tests/") else Path(norm).name
-            normalized_test_files[f"{ac_test_dir}/{sub}"] = content
-        else:
-            normalized_test_files[norm] = content
-    first_rel = next(iter(normalized_test_files.keys()), f"{ac_test_dir}/test_ac.py")
-    if project_subdir != "." and first_rel.startswith(f"{project_subdir}/"):
-        first_rel = first_rel[len(f"{project_subdir}/") :]
-    norm_ids = [tid if "::" in tid else f"{first_rel}::{tid}" for tid in tests.test_ids]
-    tests = TestSuite(files=normalized_test_files, test_ids=norm_ids)
+    return idea, spec, snapshot, context_feedback, source_files
+
+
+def _generate_patch_and_tests(
+    repo_files: dict[str, str],
+    base_sha: str,
+    title: str,
+    request_text: str,
+    criteria: list[AcceptanceCriterion],
+    llm: LLMClient,
+    *,
+    additional_context: str = "",
+    project_subdir: str = ".",
+    ac_test_dir: str = "tests",
+    localization: LocalizationResult | None = None,
+    repo_dir: Path | None = None,
+) -> tuple[TaskIdea, TaskSpec, Snapshot, str, Patch, TestSuite]:
+    idea, spec, snapshot, context_feedback, _ = _prepare_task_inputs(
+        repo_files,
+        base_sha,
+        title,
+        request_text,
+        criteria,
+        llm,
+        additional_context=additional_context,
+        project_subdir=project_subdir,
+        localization=localization,
+        repo_dir=repo_dir,
+    )
+    tests = _normalize_test_suite(
+        TestGenerator(llm).generate(idea, spec, snapshot, feedback=context_feedback),
+        project_subdir=project_subdir,
+        ac_test_dir=ac_test_dir,
+    )
     patch = SolutionGenerator(llm).generate(idea, spec, snapshot, role="SOLVER_A", feedback=context_feedback)
     return idea, spec, snapshot, context_feedback, patch, tests
 
@@ -314,6 +369,9 @@ def classify_and_run_verification(
     gate_results_override: list[GateResult] | None = None,
     idempotency_key: str | None = None,
     baseline_only: bool = False,
+    max_repro_attempts: int = 2,
+    max_patch_attempts: int = 3,
+    max_context_expansions: int = 2,
 ) -> IssuePRRunState:
     """Run pinned before/after verification, gates, and EVIDENCE.md generation."""
     criteria = [AcceptanceCriterion(**c) for c in acceptance_criteria_raw]
@@ -477,34 +535,46 @@ def classify_and_run_verification(
         )
         return _save_run_state(artifacts_dir, state, secrets)
 
-    # 2. Generate or load patch and acceptance tests
+    # 2. Localize, generate reproduction tests first, confirm behavioral failure, freeze tests, then patch
     snapshot: Snapshot | None = None
     context_feedback = ""
     idea: TaskIdea | None = None
-    try:
-        if patch_files is not None and acceptance_tests is not None:
+    spec: TaskSpec | None = None
+    source_files: dict[str, str] = {}
+    stages: list[str] = ["pin_repo", "investigate", "qualify_env", "baseline_verified"]
+
+    pre_supplied = patch_files is not None and acceptance_tests is not None
+    if pre_supplied:
+        assert patch_files is not None and acceptance_tests is not None
+        try:
             for p in patch_files:
                 validate_relative_path(p, root=repo_dir)
             for t_path in acceptance_tests:
                 _validate_test_path(t_path, repo_dir)
-            patch = Patch(files=dict(patch_files))
-            tests = TestSuite(files=dict(acceptance_tests), test_ids=[])
-            idea = TaskIdea(title=title, task_type="B", rationale=request_text, target_files=sorted(patch_files.keys()))
-            spec = TaskSpec(
-                title=title,
-                description=request_text,
-                requirements=[Requirement(id=c.id, text=c.text) for c in criteria],
-                allowed_paths=sorted(patch_files.keys()),
+        except (FactoryError, PathValidationError, ValueError) as exc:
+            state = state.model_copy(
+                update={"status": "errored", "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
             )
-            snapshot = _make_snapshot({k: repo_files.get(k, "") for k in patch_files}, base_sha)
-        else:
-            if llm is None:
-                cfg = build_factory_config(repo_url, base_sha, task_type="B", tasks=1, budgets=BudgetConfig())
-                llm = NebiusLLMClient(
-                    model_config=cfg.models,
-                    budget_config=cfg.budgets,
-                    journal_path=artifacts_dir / "runs" / run_id / "llm.jsonl",
-                )
+            return _save_run_state(artifacts_dir, state, secrets)
+        tests = TestSuite(files=dict(acceptance_tests), test_ids=[])
+        idea = TaskIdea(title=title, task_type="B", rationale=request_text, target_files=sorted(patch_files.keys()))
+        spec = TaskSpec(
+            title=title,
+            description=request_text,
+            requirements=[Requirement(id=c.id, text=c.text) for c in criteria],
+            allowed_paths=sorted(patch_files.keys()),
+        )
+        snapshot = _make_snapshot({k: repo_files.get(k, "") for k in patch_files}, base_sha)
+        repro_limit = 0
+    else:
+        if llm is None:
+            cfg = build_factory_config(repo_url, base_sha, task_type="B", tasks=1, budgets=BudgetConfig())
+            llm = NebiusLLMClient(
+                model_config=cfg.models,
+                budget_config=cfg.budgets,
+                journal_path=artifacts_dir / "runs" / run_id / "llm.jsonl",
+            )
+        try:
             loc = localize_issue(
                 repo_dir=repo_dir,
                 repo_files=repo_files,
@@ -517,37 +587,233 @@ def classify_and_run_verification(
                 failing_test_ids=state.unrelated_baseline_failures,
                 llm=llm,
             )
-            state = state.model_copy(update={"localization": loc.model_dump(exclude={"context_text"})})
-            if not loc.sufficient:
+        except BudgetExhaustedError as exc:
+            state = state.model_copy(
+                update={"status": "budget_exhausted", "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
+            )
+            return _save_run_state(artifacts_dir, state, secrets)
+        state = state.model_copy(update={"localization": loc.model_dump(exclude={"context_text"})})
+        if not loc.sufficient:
+            state = state.model_copy(
+                update={
+                    "status": "insufficient_context",
+                    "publish_eligible": False,
+                    "error": loc.reason,
+                    "stage_history": [*stages, "insufficient_context"],
+                    "finished_at": _utc_now(),
+                }
+            )
+            return _save_run_state(artifacts_dir, state, secrets)
+        stages.append("localized")
+        idea, spec, snapshot, context_feedback, source_files = _prepare_task_inputs(
+            repo_files,
+            base_sha,
+            title,
+            request_text,
+            criteria,
+            llm,
+            additional_context=additional_context,
+            project_subdir=profile.project_subdir,
+            localization=loc,
+            repo_dir=repo_dir,
+        )
+        repro_limit = max(0, max_repro_attempts)
+
+    # 2a. Generate and verify reproduction tests on original checkout BEFORE SolutionGenerator runs
+    repro_feedback = context_feedback
+    repro_attempts = 0
+    ac_cmd = ""
+    before_ac_res: SandboxResult | None = None
+    before_ac_ev: TestRunEvidence | None = None
+    for attempt in range(repro_limit + 1):
+        repro_attempts = attempt + 1
+        if not pre_supplied:
+            assert llm is not None and idea is not None and spec is not None and snapshot is not None
+            try:
+                raw_tests = TestGenerator(llm).generate(idea, spec, snapshot, feedback=repro_feedback)
+                tests = _normalize_test_suite(raw_tests, project_subdir=profile.project_subdir, ac_test_dir=profile.ac_test_dir)
+                for t_path in tests.files:
+                    _validate_test_path(t_path, repo_dir)
+            except BudgetExhaustedError as exc:
                 state = state.model_copy(
-                    update={
-                        "status": "insufficient_context",
-                        "publish_eligible": False,
-                        "error": loc.reason,
-                        "finished_at": _utc_now(),
-                    }
+                    update={"status": "budget_exhausted", "repro_attempts": repro_attempts, "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
                 )
                 return _save_run_state(artifacts_dir, state, secrets)
-            idea, spec, snapshot, context_feedback, patch, tests = _generate_patch_and_tests(
-                repo_files,
-                base_sha,
-                title,
-                request_text,
-                criteria,
-                llm,
-                additional_context=additional_context,
-                project_subdir=profile.project_subdir,
-                ac_test_dir=profile.ac_test_dir,
-                localization=loc,
-                repo_dir=repo_dir,
+            except (FactoryError, PathValidationError, SchemaValidationError, ValueError) as exc:
+                if attempt < repro_limit:
+                    repro_feedback = f"Previous reproduction test was invalid ({exc}). Fix imports/syntax and map to AcceptanceCriteria.\n\n{context_feedback}"
+                    continue
+                state = state.model_copy(
+                    update={"status": "invalid_generated_test", "repro_attempts": repro_attempts, "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
+                )
+                return _save_run_state(artifacts_dir, state, secrets)
+
+        ac_cmd = _build_ac_cmd(tests.files, profile.project_subdir)
+        before_ac_res = overlay_sandbox.run(effective_image, Patch(files={}), ac_cmd, timeout_s, trusted_tests=Patch(files=tests.files))
+        before_ac_ev = _to_evidence("Acceptance tests (original)", ac_cmd, "fail", before_ac_res, secrets)
+        state = state.model_copy(update={"before_acceptance": before_ac_ev, "repro_attempts": repro_attempts})
+
+        if before_ac_ev.actual in ("infra_error", "timed_out", "missing_results"):
+            err_status = {"infra_error": "setup_failed", "timed_out": "timed_out", "missing_results": "missing_results"}[
+                before_ac_ev.actual
+            ]
+            state = state.model_copy(update={"status": err_status, "error": f"Original acceptance check: {before_ac_ev.actual}", "finished_at": _utc_now()})
+            return _save_run_state(artifacts_dir, state, secrets)
+
+        is_invalid_repro = is_collection_or_syntax_error(before_ac_res) or not before_ac_res.actual_test_ids
+        if is_invalid_repro:
+            if not pre_supplied and attempt < repro_limit:
+                repro_feedback = (
+                    f"Reproduction test failed collection or executed 0 tests (exit={before_ac_res.exit_code}).\n"
+                    f"Diagnostic:\n{before_ac_ev.diagnostic or ''}\n\n{context_feedback}"
+                )
+                continue
+            state = state.model_copy(
+                update={
+                    "status": "invalid_generated_test" if not pre_supplied else "original_did_not_fail",
+                    "error": "Reproduction test had collection/import errors or executed zero tests.",
+                    "finished_at": _utc_now(),
+                }
             )
-            for p in patch.files:
-                validate_relative_path(p, root=repo_dir)
-            for t_path in tests.files:
-                _validate_test_path(t_path, repo_dir)
-    except (FactoryError, PathValidationError, BudgetExhaustedError, ValueError) as exc:
+            return _save_run_state(artifacts_dir, state, secrets)
+
+        if _is_behavioral_failure(before_ac_res):
+            break
+
+        if not pre_supplied and attempt < repro_limit:
+            repro_feedback = (
+                "Previous reproduction test PASSED on the original unpatched checkout; "
+                "write a test that reproduces the reported bug and FAILS behaviorally on the original code.\n\n"
+                f"{context_feedback}"
+            )
+            continue
+
         state = state.model_copy(
-            update={"status": "errored", "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
+            update={
+                "status": "original_did_not_fail" if pre_supplied else "issue_not_reproduced",
+                "error": "Original checkout did not fail reproduction tests.",
+                "finished_at": _utc_now(),
+            }
+        )
+        return _save_run_state(artifacts_dir, state, secrets)
+
+    # 2b. Freeze trusted reproduction tests
+    frozen_hashes = _hash_files(tests.files)
+    stages.extend(["reproduced_behaviorally", "trusted_tests_frozen"])
+    state = state.model_copy(update={"frozen_test_hashes": frozen_hashes, "stage_history": stages})
+
+    # 2c. Generate candidate patch and verify against frozen tests with bounded repair
+    assert spec is not None and idea is not None and snapshot is not None
+    patch: Patch | None = None
+    after_ac_res: SandboxResult | None = None
+    after_ac_ev: TestRunEvidence | None = None
+    patch_attempts = 0
+    ctx_expansions = 0
+
+    if pre_supplied:
+        assert patch_files is not None
+        patch = Patch(files=dict(patch_files))
+        patch_attempts = 1
+        after_ac_res = overlay_sandbox.run(effective_image, patch, ac_cmd, timeout_s, trusted_tests=Patch(files=tests.files))
+        after_ac_ev = _to_evidence("Acceptance tests (patch)", ac_cmd, "pass", after_ac_res, secrets)
+        state = state.model_copy(update={"after_acceptance": after_ac_ev, "patch_attempts": patch_attempts})
+    else:
+        assert llm is not None
+        patch_feedback = context_feedback
+        seen_patch_hashes: set[str] = set()
+        patch_limit = max(1, max_patch_attempts)
+        last_patch_err = "Patch failed acceptance tests."
+
+        for attempt in range(1, patch_limit + 1):
+            patch_attempts = attempt
+            try:
+                cand = SolutionGenerator(llm).generate(idea, spec, snapshot, role="SOLVER_A", feedback=patch_feedback)
+                for p in cand.files:
+                    validate_relative_path(p, root=repo_dir)
+                    if p in frozen_hashes or is_test_or_protected_path(p):
+                        raise PathValidationError(f"Solver attempted to modify protected/test path: {p!r}")
+            except BudgetExhaustedError as exc:
+                state = state.model_copy(
+                    update={"status": "budget_exhausted", "patch_attempts": patch_attempts, "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
+                )
+                return _save_run_state(artifacts_dir, state, secrets)
+            except (FactoryError, PathValidationError, SchemaValidationError, ValueError) as exc:
+                state = state.model_copy(
+                    update={"status": "invalid_patch", "patch_attempts": patch_attempts, "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
+                )
+                return _save_run_state(artifacts_dir, state, secrets)
+
+            p_hash = _hash_patch(cand)
+            if p_hash in seen_patch_hashes:
+                last_patch_err = "Repeated identical patch rejected."
+                if attempt < patch_limit:
+                    patch_feedback = f"Repeated identical patch rejected. Produce a distinct fix.\nRemaining attempts: {patch_limit - attempt}\n\n{patch_feedback}"
+                    continue
+                state = state.model_copy(
+                    update={"status": "patch_failed", "patch_attempts": patch_attempts, "error": last_patch_err, "finished_at": _utc_now()}
+                )
+                return _save_run_state(artifacts_dir, state, secrets)
+            seen_patch_hashes.add(p_hash)
+
+            after_ac_res = overlay_sandbox.run(effective_image, cand, ac_cmd, timeout_s, trusted_tests=Patch(files=tests.files))
+            after_ac_ev = _to_evidence("Acceptance tests (patch)", ac_cmd, "pass", after_ac_res, secrets)
+            state = state.model_copy(update={"after_acceptance": after_ac_ev, "patch_attempts": patch_attempts})
+
+            if after_ac_ev.actual in ("infra_error", "timed_out", "missing_results"):
+                err_status = {"infra_error": "setup_failed", "timed_out": "timed_out", "missing_results": "missing_results"}[
+                    after_ac_ev.actual
+                ]
+                state = state.model_copy(update={"status": err_status, "error": f"Patched acceptance check: {after_ac_ev.actual}", "finished_at": _utc_now()})
+                return _save_run_state(artifacts_dir, state, secrets)
+
+            if _reference_passed_with_evidence(after_ac_res, tests.test_ids):
+                patch = cand
+                break
+
+            failed_ids = [tid for tid, st_val in after_ac_res.tests.items() if st_val != "passed"]
+            last_patch_err = f"Patch failed acceptance tests ({', '.join(failed_ids[:5]) or 'exit=' + str(after_ac_res.exit_code)})."
+            if attempt < patch_limit:
+                if ctx_expansions < max_context_expansions and after_ac_ev.diagnostic:
+                    expanded = localize_issue(
+                        repo_dir=repo_dir,
+                        repo_files=repo_files,
+                        title=title,
+                        request_text=request_text,
+                        criteria=criteria,
+                        additional_context=additional_context,
+                        project_subdir=profile.project_subdir,
+                        trace_text=after_ac_ev.diagnostic,
+                        failing_test_ids=failed_ids,
+                        max_expansions=1,
+                    )
+                    ctx_expansions += 1
+                    if expanded.context_text:
+                        context_feedback = expanded.context_text
+                        state = state.model_copy(update={"context_expansions": ctx_expansions})
+                cand_diff = compute_unified_diff(repo_files, cand.files)[:2000]
+                patch_feedback = (
+                    f"Attempt {attempt}/{patch_limit} FAILED.\n"
+                    f"Failed test IDs: {failed_ids}\n"
+                    f"Diagnostic:\n{after_ac_ev.diagnostic or ''}\n"
+                    f"Previous diff:\n{cand_diff}\n"
+                    f"Remaining attempts: {patch_limit - attempt}\n\n{context_feedback}"
+                )
+            else:
+                state = state.model_copy(
+                    update={"status": "patch_failed", "error": last_patch_err, "finished_at": _utc_now()}
+                )
+                return _save_run_state(artifacts_dir, state, secrets)
+
+    assert patch is not None and after_ac_res is not None and after_ac_ev is not None
+    if after_ac_ev.actual in ("infra_error", "timed_out", "missing_results"):
+        err_status = {"infra_error": "setup_failed", "timed_out": "timed_out", "missing_results": "missing_results"}[
+            after_ac_ev.actual
+        ]
+        state = state.model_copy(update={"status": err_status, "error": f"Patched acceptance check: {after_ac_ev.actual}", "finished_at": _utc_now()})
+        return _save_run_state(artifacts_dir, state, secrets)
+    if not _reference_passed_with_evidence(after_ac_res, tests.test_ids):
+        state = state.model_copy(
+            update={"status": "patch_failed", "error": "Patch failed acceptance tests.", "finished_at": _utc_now()}
         )
         return _save_run_state(artifacts_dir, state, secrets)
 
@@ -561,55 +827,15 @@ def classify_and_run_verification(
         return _save_run_state(artifacts_dir, state, secrets)
 
     diff_text = compute_unified_diff(repo_files, patch.files)
+    stages.append("patch_verified_on_frozen_tests")
     state = state.model_copy(
         update={
             "tested_commit_sha": tested_sha,
             "diff_text": redact_secrets(diff_text, secrets),
             "changed_files": sorted(patch.files.keys()),
+            "stage_history": stages,
         }
     )
-
-    # 4. Run acceptance tests on original checkout (must FAIL behaviorally)
-    rel_test_paths = [
-        shlex.quote(
-            p[len(f"{profile.project_subdir}/") :]
-            if profile.project_subdir != "." and p.startswith(f"{profile.project_subdir}/")
-            else p
-        )
-        for p in sorted(tests.files.keys())
-    ]
-    ac_pytest = 'PYTHONPATH=src:. pytest -o addopts="" -q -p no:cacheprovider --junitxml=/tmp/out/junit.xml ' + " ".join(rel_test_paths)
-    ac_cmd = ac_pytest if profile.project_subdir == "." else f"cd {profile.project_subdir} && {ac_pytest}"
-    before_ac_res = overlay_sandbox.run(effective_image, Patch(files={}), ac_cmd, timeout_s, trusted_tests=Patch(files=tests.files))
-    before_ac_ev = _to_evidence("Acceptance tests (original)", ac_cmd, "fail", before_ac_res, secrets)
-    state = state.model_copy(update={"before_acceptance": before_ac_ev})
-    if before_ac_ev.actual in ("infra_error", "timed_out", "missing_results"):
-        err_status = {"infra_error": "setup_failed", "timed_out": "timed_out", "missing_results": "missing_results"}[
-            before_ac_ev.actual
-        ]
-        state = state.model_copy(update={"status": err_status, "error": f"Original acceptance check: {before_ac_ev.actual}", "finished_at": _utc_now()})
-        return _save_run_state(artifacts_dir, state, secrets)
-    if not _is_behavioral_failure(before_ac_res):
-        state = state.model_copy(
-            update={"status": "original_did_not_fail", "error": "Original checkout did not fail acceptance tests.", "finished_at": _utc_now()}
-        )
-        return _save_run_state(artifacts_dir, state, secrets)
-
-    # 5. Run same acceptance tests on patched code (must PASS)
-    after_ac_res = overlay_sandbox.run(effective_image, patch, ac_cmd, timeout_s, trusted_tests=Patch(files=tests.files))
-    after_ac_ev = _to_evidence("Acceptance tests (patch)", ac_cmd, "pass", after_ac_res, secrets)
-    state = state.model_copy(update={"after_acceptance": after_ac_ev})
-    if after_ac_ev.actual in ("infra_error", "timed_out", "missing_results"):
-        err_status = {"infra_error": "setup_failed", "timed_out": "timed_out", "missing_results": "missing_results"}[
-            after_ac_ev.actual
-        ]
-        state = state.model_copy(update={"status": err_status, "error": f"Patched acceptance check: {after_ac_ev.actual}", "finished_at": _utc_now()})
-        return _save_run_state(artifacts_dir, state, secrets)
-    if not _reference_passed_with_evidence(after_ac_res, tests.test_ids):
-        state = state.model_copy(
-            update={"status": "patch_failed", "error": "Patch failed acceptance tests.", "finished_at": _utc_now()}
-        )
-        return _save_run_state(artifacts_dir, state, secrets)
 
     # 6. Rerun existing suite on patch (must not introduce new regressions)
     after_suite_res = overlay_sandbox.run(effective_image, patch, effective_test_cmd, timeout_s)
