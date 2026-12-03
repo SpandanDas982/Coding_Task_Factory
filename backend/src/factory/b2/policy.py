@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from factory.b0.errors import SecurityPolicyError
+
+_ENV_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+_FORBIDDEN_ENV_SUBSTRS = ("SECRET", "TOKEN", "PASSWORD", "PRIVATE_KEY", "API_KEY", "ACCESS_KEY")
 
 
 @dataclass(frozen=True)
@@ -19,6 +23,8 @@ class SandboxPolicy:
     cpus: float = 1.0
     memory_mb: int = 512
     pids_limit: int = 64
+    env: tuple[tuple[str, str], ...] = ()
+    ro_files: tuple[tuple[str, str], ...] = ()
 
     @property
     def identity(self) -> str:
@@ -42,4 +48,16 @@ def qualify_policy(policy: SandboxPolicy) -> str:
         raise SecurityPolicyError("Sandbox policy violation: credential isolation required")
     if policy.cpus <= 0 or policy.memory_mb <= 0 or policy.pids_limit <= 0:
         raise SecurityPolicyError("Sandbox policy violation: resource limits must be positive")
+    for k, v in policy.env:
+        if not _ENV_KEY_RE.fullmatch(k):
+            raise SecurityPolicyError(f"Sandbox policy violation: invalid env key {k!r}")
+        if any(sub in k for sub in _FORBIDDEN_ENV_SUBSTRS):
+            raise SecurityPolicyError(f"Sandbox policy violation: credential env key {k!r} is forbidden")
+        if any(ch in v for ch in ("\n", "\r", "\x00")):
+            raise SecurityPolicyError(f"Sandbox policy violation: invalid env value for {k!r}")
+    for rel, _content in policy.ro_files:
+        norm = rel.replace("\\", "/").strip()
+        parts = [p for p in norm.split("/") if p]
+        if not norm or norm.startswith("/") or "\x00" in norm or ".." in parts or ".git" in parts:
+            raise SecurityPolicyError(f"Sandbox policy violation: invalid ro_files path {rel!r}")
     return policy.identity

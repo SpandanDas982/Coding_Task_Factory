@@ -620,3 +620,767 @@ def test_github_repos_zero_installations_diagnostic(tmp_path: Path) -> None:
     assert body["installation_count"] == 0
     assert body["eligible_count"] == 0
     assert "installation" in body["diagnostic"].lower()
+
+
+def test_workflow_populates_base_files_and_detects_backend_subdir_profile(tmp_path: Path) -> None:
+    from factory.issue_pr.profile import resolve_repo_profile
+    from factory.issue_pr.workflow import classify_and_run_verification
+
+    bare_dir = tmp_path / "mono.git"
+    work_dir = tmp_path / "seed_mono"
+    subprocess.run(["git", "init", "--bare", str(bare_dir)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(bare_dir), str(work_dir)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work_dir), "config", "user.email", "test@example.com"], check=True)
+    subprocess.run(["git", "-C", str(work_dir), "config", "user.name", "Test User"], check=True)
+    subprocess.run(["git", "-C", str(work_dir), "checkout", "-b", "main"], check=True, capture_output=True)
+
+    (work_dir / "backend" / "src" / "app").mkdir(parents=True)
+    (work_dir / "backend" / "pyproject.toml").write_text(
+        '[project]\nname = "mono-be"\nversion = "0.1.0"\nrequires-python = ">=3.13"\ndependencies = ["pytest>=8.0"]\n',
+        encoding="utf-8",
+    )
+    (work_dir / "backend" / "src" / "app" / "__init__.py").write_text("", encoding="utf-8")
+    (work_dir / "backend" / "src" / "app" / "calc.py").write_text("def val() -> int:\n    return 1\n", encoding="utf-8")
+    (work_dir / "backend" / "tests").mkdir(parents=True)
+    (work_dir / "backend" / "tests" / "test_calc.py").write_text(
+        "from app.calc import val\n\ndef test_val():\n    assert val() == 1\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(work_dir), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(work_dir), "commit", "-m", "mono init"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work_dir), "push", "-u", "origin", "main"], check=True, capture_output=True)
+    sha = subprocess.check_output(["git", "-C", str(work_dir), "rev-parse", "HEAD"], text=True).strip()
+
+    profile = resolve_repo_profile(work_dir)
+    assert profile.project_subdir == "backend"
+    assert profile.requires_python == "3.13"
+    assert profile.test_cmd.startswith("cd backend && ")
+
+    seen_trusted_keys: list[set[str]] = []
+
+    class _CapturingSandbox:
+        def run(self, image: str, overlay: Patch, cmd: str, timeout_s: int, trusted_tests: Patch | None = None) -> SandboxResult:
+            seen_trusted_keys.append(set(trusted_tests.files.keys()) if trusted_tests else set())
+            return SandboxResult(exit_code=5, tests={}, actual_test_ids=[], stdout_tail="no tests ran")
+
+    state = classify_and_run_verification(
+        run_id="run-mono-capture",
+        owner="acme",
+        repo="mono",
+        repo_url=str(bare_dir),
+        base_branch="main",
+        base_sha=sha,
+        request_text="Fix val",
+        title="Fix val",
+        acceptance_criteria_raw=[{"id": "AC1", "text": "val returns 2"}],
+        artifacts_dir=tmp_path / "artifacts",
+        workspace_root=tmp_path / "ws",
+        sandbox=_CapturingSandbox(),
+    )
+    assert state.status == "missing_results"
+    assert seen_trusted_keys and "backend/src/app/calc.py" in seen_trusted_keys[0]
+    assert "backend/tests/test_calc.py" in seen_trusted_keys[0]
+    md = Path(state.evidence_md_path or "").read_text(encoding="utf-8")
+    assert "Exit" in md and "no tests ran" in md
+
+
+def test_read_endpoints_authz_and_idempotency_conflict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from factory.api.app import create_app
+    from factory.github.models import AuthorizedRepo, GitHubUser
+    from factory.issue_pr.models import AcceptanceCriterion, IssuePRRunState
+
+    store = FileStore(tmp_path / "artifacts")
+    app = create_app(store=store)
+    sid_a = app.state.github_sessions.create_session(GitHubUser(id=1, login="alice", avatar_url=""), "ghu_a")
+    sid_b = app.state.github_sessions.create_session(GitHubUser(id=2, login="bob", avatar_url=""), "ghu_b")
+
+    run_id = "issue-private-run"
+    run_dir = store._run_dir(run_id)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    st = IssuePRRunState(
+        run_id=run_id,
+        status="passed",
+        publish_eligible=True,
+        owner="alice",
+        repo="secret-repo",
+        repo_url="https://github.com/alice/secret-repo",
+        clone_url="https://github.com/alice/secret-repo.git",
+        base_branch="main",
+        base_sha="a" * 40,
+        tested_commit_sha="b" * 40,
+        installation_id=10,
+        request_text="Fix secret bug",
+        title="Fix secret bug",
+        acceptance_criteria=[AcceptanceCriterion(id="AC1", text="Works")],
+        diff_text="--- a/x.py\n+++ b/x.py\n",
+        evidence_md_path="/secret/path/EVIDENCE.md",
+        idempotency_key="shared-idem-key",
+    )
+    (run_dir / "issue_pr.json").write_text(st.model_dump_json(), encoding="utf-8")
+    (run_dir / "EVIDENCE.md").write_text("# Evidence\n", encoding="utf-8")
+
+    def _verify(token: str, owner: str, repo: str, installation_id: int | None = None) -> AuthorizedRepo:
+        if token == "ghu_a" and owner == "alice":
+            return AuthorizedRepo(
+                id=1, owner=owner, name=repo, full_name=f"{owner}/{repo}", default_branch="main",
+                html_url=f"https://github.com/{owner}/{repo}", clone_url=f"https://github.com/{owner}/{repo}.git",
+                installation_id=10, can_push=True,
+            )
+        if token == "ghu_b" and owner == "bob":
+            return AuthorizedRepo(
+                id=2, owner=owner, name=repo, full_name=f"{owner}/{repo}", default_branch="main",
+                html_url=f"https://github.com/{owner}/{repo}", clone_url=f"https://github.com/{owner}/{repo}.git",
+                installation_id=20, can_push=True,
+            )
+        raise PermissionError("Unauthorized repository")
+
+    monkeypatch.setattr(app.state.github_client, "verify_repo_access", _verify)
+    monkeypatch.setattr(app.state.github_client, "get_installation_token", lambda *_a, **_kw: "ghs_tok")
+    client = TestClient(app)
+
+    # Unauthenticated read blocked
+    assert client.get(f"/issue-pr/runs/{run_id}").status_code == 401
+    assert client.get(f"/issue-pr/runs/{run_id}/evidence.md").status_code == 401
+
+    # Bob cannot read Alice's run or reuse Alice's idempotency key
+    client.cookies.set("ctf_gh_session", sid_b)
+    assert client.get(f"/issue-pr/runs/{run_id}").status_code == 403
+    assert client.get(f"/issue-pr/runs/{run_id}/evidence.md").status_code == 403
+    conflict = client.post(
+        "/issue-pr/runs",
+        json={
+            "owner": "bob",
+            "repo": "other",
+            "base_branch": "main",
+            "base_sha": "c" * 40,
+            "request_text": "Other",
+            "acceptance_criteria": [{"id": "AC1", "text": "Other"}],
+            "idempotency_key": "shared-idem-key",
+        },
+    )
+    assert conflict.status_code == 409
+
+    # Alice can read and internal paths are stripped
+    client.cookies.set("ctf_gh_session", sid_a)
+    ok = client.get(f"/issue-pr/runs/{run_id}")
+    assert ok.status_code == 200
+    assert ok.json()["evidence_md_path"] is None
+    assert ok.json()["clone_url"] == ""
+    assert client.get(f"/issue-pr/runs/{run_id}/evidence.md").status_code == 200
+
+
+def test_oauth_state_binds_redirect_uri_across_localhost(tmp_path: Path) -> None:
+    import httpx
+    from urllib.parse import parse_qs, urlparse
+    from factory.api.app import create_app
+    from factory.github.client import GitHubAppClient, GitHubAppConfig
+
+    seen_redirect_uris: list[str] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/login/oauth/access_token"):
+            body = parse_qs(request.content.decode("utf-8"))
+            seen_redirect_uris.append(body["redirect_uri"][0])
+            return httpx.Response(200, json={"access_token": "ghu_tok"})
+        if url.endswith("/user"):
+            return httpx.Response(200, json={"id": 9, "login": "loc", "avatar_url": ""})
+        return httpx.Response(404)
+
+    app = create_app(store=FileStore(tmp_path / "artifacts"))
+    app.state.github_client = GitHubAppClient(
+        config=GitHubAppConfig(app_id="1", client_id="Iv", client_secret="sec", private_key_pem="key"),
+        http_client=httpx.Client(transport=httpx.MockTransport(_handler)),
+    )
+    client = TestClient(app, follow_redirects=False)
+    login_resp = client.get("/github/login", headers={"Origin": "http://localhost:5173"})
+    state = parse_qs(urlparse(login_resp.headers["location"]).query)["state"][0]
+
+    # Callback arrives with Referer: https://github.com/ (no Origin)
+    cb_resp = client.get(f"/github/callback?code=good&state={state}", headers={"Referer": "https://github.com/"})
+    assert cb_resp.status_code == 302
+    assert seen_redirect_uris == ["http://localhost:5173/api/github/callback"]
+
+
+def test_live_llm_criteria_patch_and_gate_pipeline_wiring(tmp_path: Path) -> None:
+    from factory.b0.schemas import LLMResult
+    from factory.issue_pr.workflow import classify_and_run_verification, derive_acceptance_criteria
+
+    bare_dir, branch, base_sha = _init_local_bare_and_seed_repo(tmp_path)
+
+    class _FakeLLM:
+        def complete(self, role: str, messages: list[dict[str, str]], schema: Any = None, **kwargs: Any) -> LLMResult:
+            if role == "WRITER":
+                return LLMResult(
+                    role=role,
+                    model="fake",
+                    content='{"title": "Add subtract", "criteria": [{"id": "AC1", "text": "subtract(5, 2) == 3"}]}',
+                )
+            if role == "TEST_WRITER":
+                return LLMResult(
+                    role=role,
+                    model="fake",
+                    content='{"files": {"tests/test_ac.py": "from sample.math_ops import subtract\\n\\ndef test_ac1():\\n    assert subtract(5, 2) == 3\\n"}, "test_ids": ["tests/test_ac.py::test_ac1"]}',
+                )
+            if role in ("SOLVER_A", "SOLVER_B"):
+                return LLMResult(
+                    role=role,
+                    model="fake",
+                    content='{"files": {"src/sample/math_ops.py": "def add(a: int, b: int) -> int:\\n    return a + b\\n\\ndef subtract(a: int, b: int) -> int:\\n    return a - b\\n"}}',
+                )
+            if role in ("JUDGE", "spec_judge"):
+                return LLMResult(role=role, model="fake", content='{"aligned": true, "unsupported": []}')
+            return LLMResult(role=role, model="fake", content="{}")
+
+        def embed(self, text: str) -> list[float]:
+            return [1.0, 0.0]
+
+    llm = _FakeLLM()
+    title, criteria = derive_acceptance_criteria("Add subtract", llm=llm)
+    assert title == "Add subtract" and len(criteria) == 1
+
+    class _GateSandbox:
+        def run(self, image: str, overlay: Patch, cmd: str, timeout_s: int, trusted_tests: Patch | None = None) -> SandboxResult:
+            all_files = {**overlay.files, **(trusted_tests.files if trusted_tests else {})}
+            code = all_files.get("src/sample/math_ops.py", "")
+            has_sub = "def subtract" in code
+            if "test_ac.py" in cmd:
+                if has_sub:
+                    return SandboxResult(exit_code=0, tests={"tests.test_ac::test_ac1": "passed"}, actual_test_ids=["tests.test_ac::test_ac1"])
+                return SandboxResult(exit_code=1, tests={"tests.test_ac::test_ac1": "failed"}, actual_test_ids=["tests.test_ac::test_ac1"])
+            return SandboxResult(exit_code=0, tests={"tests.test_math::test_add": "passed"}, actual_test_ids=["tests.test_math::test_add"])
+
+    state = classify_and_run_verification(
+        run_id="run-live-llm-gates",
+        owner="acme",
+        repo="demo",
+        repo_url=str(bare_dir),
+        base_branch=branch,
+        base_sha=base_sha,
+        request_text="Add subtract function",
+        title=title,
+        acceptance_criteria_raw=[c.model_dump() for c in criteria],
+        artifacts_dir=tmp_path / "artifacts",
+        workspace_root=tmp_path / "ws",
+        sandbox=_GateSandbox(),
+        llm=llm,
+    )
+    assert state.status == "passed", f"error={state.error}"
+    assert state.publish_eligible is True
+    assert [g.gate for g in state.gate_results] == ["G1", "G2", "G3", "G4", "G5", "G6", "G7"]
+    assert all(g.verdict == "pass" for g in state.gate_results)
+
+
+def test_profile_rejects_unsafe_pip_flags_and_malformed_toml(tmp_path: Path) -> None:
+    from factory.b0.errors import FactoryError
+    from factory.issue_pr.profile import _validate_pip_requirement, resolve_repo_profile
+
+    with pytest.raises(FactoryError):
+        _validate_pip_requirement("--extra-index-url https://evil.example/simple")
+    with pytest.raises(FactoryError):
+        _validate_pip_requirement("git+https://github.com/evil/pkg.git")
+
+    bad_repo = tmp_path / "bad_toml"
+    (bad_repo / "tests").mkdir(parents=True)
+    (bad_repo / "pyproject.toml").write_text("[project\nbroken", encoding="utf-8")
+    with pytest.raises(FactoryError):
+        resolve_repo_profile(bad_repo)
+
+
+def test_github_client_draft_pr_and_reconcile(tmp_path: Path) -> None:
+    import httpx
+    from factory.api.app import create_app
+    from factory.github.client import GitHubAppClient, GitHubAppConfig
+    from factory.issue_pr.models import AcceptanceCriterion, IssuePRRunState
+
+    def _pr_handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path == "/repos/acme/demo/pulls":
+            return httpx.Response(422, json={"message": "Already exists"})
+        if request.method == "GET" and request.url.path == "/repos/acme/demo/pulls":
+            return httpx.Response(
+                200,
+                json=[{"number": 7, "html_url": "https://github.com/acme/demo/pull/7", "head": {"sha": "a" * 40}, "draft": True}],
+            )
+        return httpx.Response(404)
+
+    gh = GitHubAppClient(
+        config=GitHubAppConfig(app_id="1", client_id="c", client_secret="s", private_key_pem="k"),
+        http_client=httpx.Client(transport=httpx.MockTransport(_pr_handler)),
+    )
+    pr = gh.create_or_get_draft_pr(
+        "tok", "acme", "demo", title="T", body="B", head_branch="b", base_branch="main", expected_head_sha="a" * 40, draft=True
+    )
+    assert pr.deduplicated is True and pr.number == 7 and pr.draft is True
+
+    # Reconcile orphaned running job
+    store = FileStore(tmp_path / "artifacts")
+    app = create_app(store=store)
+    rd = store._run_dir("orphan-run")
+    rd.mkdir(parents=True)
+    (rd / "issue_pr.json").write_text(
+        IssuePRRunState(
+            run_id="orphan-run", status="running", owner="acme", repo="demo", repo_url="https://github.com/acme/demo",
+            base_branch="main", base_sha="a" * 40, request_text="Fix", title="Fix",
+            acceptance_criteria=[AcceptanceCriterion(id="AC1", text="Fix")],
+        ).model_dump_json(),
+        encoding="utf-8",
+    )
+    reconciled = app.state.issue_pr_manager.load_and_reconcile_run("orphan-run")
+    assert reconciled is not None and reconciled.status == "errored"
+    assert (rd / "EVIDENCE.md").is_file()
+
+
+def test_docker_profile_validation_and_provider_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from factory.b0.errors import FactoryError
+    from factory.issue_pr.profile import RepoTestProfile, ensure_qualified_docker_image
+    from factory.issue_pr.workflow import classify_and_run_verification
+
+    repo_dir = tmp_path / "repo_req"
+    repo_dir.mkdir()
+    (repo_dir / "requirements.txt").write_text("--extra-index-url https://evil.example/simple\n", encoding="utf-8")
+    prof = RepoTestProfile(
+        project_subdir=".", requires_python="3.13", has_external_deps=True,
+        test_cmd="pytest", ac_test_dir="tests", dep_hash="abc123",
+    )
+    monkeypatch.setattr(
+        subprocess, "run",
+        lambda *a, **kw: subprocess.CompletedProcess(a[0], 1, "", ""),
+    )
+    with pytest.raises(FactoryError, match="Unsafe"):
+        ensure_qualified_docker_image(repo_dir, prof)
+
+    def _raise_oserror(*_a: Any, **_kw: Any) -> Any:
+        raise FileNotFoundError("docker not found")
+
+    monkeypatch.setattr(subprocess, "run", _raise_oserror)
+    with pytest.raises(FactoryError, match="Docker CLI unavailable"):
+        ensure_qualified_docker_image(repo_dir, prof)
+    monkeypatch.undo()
+
+    # Unsupported SANDBOX_PROVIDER -> setup_failed
+    bare_dir, branch, base_sha = _init_local_bare_and_seed_repo(tmp_path)
+    monkeypatch.setenv("SANDBOX_PROVIDER", "invalid_provider")
+    st = classify_and_run_verification(
+        run_id="run-bad-prov", owner="a", repo="d", repo_url=str(bare_dir),
+        base_branch=branch, base_sha=base_sha, request_text="Fix", title="Fix",
+        acceptance_criteria_raw=[{"id": "AC1", "text": "Fix"}],
+        artifacts_dir=tmp_path / "art", workspace_root=tmp_path / "ws",
+    )
+    assert st.status == "setup_failed"
+
+
+def test_worker_error_busy_429_logout_and_github_client_methods(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+    from factory.api.app import create_app
+    from factory.github.client import GitHubAppClient, GitHubAppConfig
+    from factory.github.models import AuthorizedRepo, GitHubUser
+
+    store = FileStore(tmp_path / "artifacts")
+    app = create_app(store=store)
+    sid = app.state.github_sessions.create_session(GitHubUser(id=1, login="u", avatar_url=""), "ghu_tok")
+    monkeypatch.setattr(
+        app.state.github_client, "verify_repo_access",
+        lambda *_a, **_kw: AuthorizedRepo(
+            id=1, owner="u", name="r", full_name="u/r", default_branch="main",
+            html_url="https://github.com/u/r", clone_url="https://github.com/u/r.git",
+            installation_id=9, can_push=True,
+        ),
+    )
+    monkeypatch.setattr(app.state.github_client, "get_installation_token", lambda *_a, **_kw: "ghs_tok")
+
+    # 429 busy-run rejection
+    app.state.issue_pr_manager._active_runs.add("active-1")
+    client = TestClient(app)
+    client.cookies.set("ctf_gh_session", sid)
+    busy = client.post(
+        "/issue-pr/runs",
+        json={
+            "owner": "u", "repo": "r", "base_branch": "main", "base_sha": "a" * 40,
+            "request_text": "Fix", "acceptance_criteria": [{"id": "AC1", "text": "Fix"}],
+        },
+    )
+    assert busy.status_code == 429
+    app.state.issue_pr_manager._active_runs.clear()
+
+    # Logout invalidates session
+    assert client.post("/github/logout").status_code == 200
+    assert client.get("/github/session").json()["authenticated"] is False
+
+    # GitHubAppClient build_app_jwt OSError + get_installation_token + resolve_branch_head
+    def _gh_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/app/installations/9/access_tokens":
+            return httpx.Response(201, json={"token": "ghs_minted"})
+        if request.url.path == "/repos/u/r/branches/main":
+            return httpx.Response(200, json={"commit": {"sha": "e" * 40}})
+        return httpx.Response(404)
+
+    gh = GitHubAppClient(
+        config=GitHubAppConfig(app_id="1", client_id="c", client_secret="s", private_key_pem="k"),
+        http_client=httpx.Client(transport=httpx.MockTransport(_gh_handler)),
+    )
+    monkeypatch.setattr(gh, "build_app_jwt", lambda: "jwt.tok.sig")
+    assert gh.get_installation_token(9) == "ghs_minted"
+    assert gh.resolve_branch_head("tok", "u", "r", "main") == ("main", "e" * 40)
+
+    gh2 = GitHubAppClient(config=GitHubAppConfig(app_id="1", client_id="c", client_secret="s", private_key_pem="k"))
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_kw: (_ for _ in ()).throw(FileNotFoundError("no openssl")))
+    with pytest.raises(RuntimeError, match="Failed to sign"):
+        gh2.build_app_jwt()
+
+
+def test_investigation_stops_on_missing_backend_url_before_tests_or_patch(tmp_path: Path) -> None:
+    from factory.issue_pr.workflow import classify_and_run_verification
+
+    bare_dir = tmp_path / "fe_repo.git"
+    work_dir = tmp_path / "seed_fe"
+    subprocess.run(["git", "init", "--bare", str(bare_dir)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(bare_dir), str(work_dir)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work_dir), "config", "user.email", "test@example.com"], check=True)
+    subprocess.run(["git", "-C", str(work_dir), "config", "user.name", "Test User"], check=True)
+    subprocess.run(["git", "-C", str(work_dir), "checkout", "-b", "main"], check=True, capture_output=True)
+
+    (work_dir / "frontend" / "src" / "lib").mkdir(parents=True)
+    (work_dir / "frontend" / ".env").write_text("VITE_API_BASE_URL=http://127.0.0.1:8000\n", encoding="utf-8")
+    (work_dir / "frontend" / "src" / "lib" / "api.ts").write_text(
+        "export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(work_dir), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(work_dir), "commit", "-m", "fe init"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work_dir), "push", "-u", "origin", "main"], check=True, capture_output=True)
+    sha = subprocess.check_output(["git", "-C", str(work_dir), "rev-parse", "HEAD"], text=True).strip()
+
+    class _NoCallSandbox:
+        def run(self, *_a: Any, **_kw: Any) -> SandboxResult:
+            raise AssertionError("Sandbox should not run when investigation requires missing URL")
+
+    state = classify_and_run_verification(
+        run_id="run-missing-url",
+        owner="acme",
+        repo="fe_repo",
+        repo_url=str(bare_dir),
+        base_branch="main",
+        base_sha=sha,
+        request_text="After the latest update, the frontend says the server is not reachable.",
+        title="Server not reachable",
+        acceptance_criteria_raw=[{"id": "AC1", "text": "Frontend reaches backend"}],
+        artifacts_dir=tmp_path / "artifacts",
+        workspace_root=tmp_path / "ws",
+        sandbox=_NoCallSandbox(),
+    )
+    assert state.status == "needs_user_input"
+    assert state.publish_eligible is False
+    assert state.error == "Backend URL not found. Please provide the deployed backend URL and rerun."
+    assert state.before_suite is None
+    assert state.tested_commit_sha is None
+    assert state.investigation is not None
+    assert "frontend/src/lib/api.ts" in state.investigation.evidence_files
+    md = Path(state.evidence_md_path or "").read_text(encoding="utf-8")
+    assert "Backend URL not found. Please provide the deployed backend URL and rerun." in md
+
+
+def test_criteria_accepts_additional_context_and_rejects_blank_request(tmp_path: Path) -> None:
+    import time
+    from fastapi.testclient import TestClient
+    from factory.api.app import create_app
+    from factory.storage.store import FileStore
+
+    from factory.github.models import GitHubUser
+
+    app = create_app(store=FileStore(tmp_path / "artifacts"))
+    sid = app.state.github_sessions.create_session(GitHubUser(id=1, login="tester"), "ghu_tok")
+    client = TestClient(app)
+    client.cookies.set("ctf_gh_session", sid)
+
+    ok = client.post(
+        "/issue-pr/criteria",
+        json={
+            "owner": "acme",
+            "repo": "demo",
+            "base_branch": "main",
+            "base_sha": "a" * 40,
+            "request_text": "Fix health endpoint returning 500",
+            "additional_context": "Deployed backend URL: https://api.example.com",
+        },
+    )
+    assert ok.status_code == 200
+    assert len(ok.json()["acceptance_criteria"]) >= 1
+
+    blank = client.post(
+        "/issue-pr/criteria",
+        json={
+            "owner": "acme",
+            "repo": "demo",
+            "base_branch": "main",
+            "base_sha": "a" * 40,
+            "request_text": "   ",
+        },
+    )
+    assert blank.status_code == 422
+
+
+def test_partial_baseline_failures_pass_g2_when_no_new_regressions(tmp_path: Path) -> None:
+    from factory.b0.schemas import LLMResult
+    from factory.issue_pr.workflow import classify_and_run_verification
+
+    bare_dir, _, sha = _init_local_bare_and_seed_repo(tmp_path)
+
+    class _BaselineFailSandbox:
+        def run(self, image: str, overlay: Patch, cmd: str, timeout_s: int, trusted_tests: Patch | None = None) -> SandboxResult:
+            if "test_ac.py" in cmd:
+                if "def subtract(" not in overlay.files.get("src/sample/math_ops.py", ""):
+                    return SandboxResult(
+                        exit_code=1,
+                        tests={"tests/test_ac.py::test_ac1": "failed"},
+                        expected_test_ids=["tests/test_ac.py::test_ac1"],
+                        actual_test_ids=["tests/test_ac.py::test_ac1"],
+                        duration_s=0.1,
+                    )
+                return SandboxResult(
+                    exit_code=0,
+                    tests={"tests/test_ac.py::test_ac1": "passed"},
+                    expected_test_ids=["tests/test_ac.py::test_ac1"],
+                    actual_test_ids=["tests/test_ac.py::test_ac1"],
+                    duration_s=0.1,
+                )
+            return SandboxResult(
+                exit_code=1,
+                tests={"tests/test_math.py::test_add": "passed", "tests/test_unrelated.py::test_old": "failed"},
+                expected_test_ids=["tests/test_math.py::test_add", "tests/test_unrelated.py::test_old"],
+                actual_test_ids=["tests/test_math.py::test_add", "tests/test_unrelated.py::test_old"],
+                duration_s=0.1,
+            )
+
+    class _FakeLLM:
+        def complete(self, role: str, messages: list[dict[str, str]], schema: Any = None) -> LLMResult:
+            if role == "WRITER":
+                return LLMResult(role=role, content='{"classification": "code_defect", "summary": "ok", "missing_detail": null}', model="m")
+            if role in ("JUDGE", "spec_judge"):
+                return LLMResult(role=role, content='{"aligned": true, "unsupported": []}', model="m")
+            if role == "SOLVER_B":
+                return LLMResult(
+                    role=role,
+                    content='{"files": {"src/sample/math_ops.py": "def add(a: int, b: int) -> int:\\n    return a + b\\n\\ndef subtract(a: int, b: int) -> int:\\n    return a - b\\n"}}',
+                    model="m",
+                )
+            if role == "arena_generator":
+                return LLMResult(role=role, content="[]", model="m")
+            return LLMResult(role=role, content="{}", model="m")
+
+    state = classify_and_run_verification(
+        run_id="run-partial-baseline",
+        owner="acme",
+        repo="demo",
+        repo_url=str(bare_dir),
+        base_branch="main",
+        base_sha=sha,
+        request_text="Add subtract helper",
+        title="Add subtract",
+        acceptance_criteria_raw=[{"id": "AC1", "text": "subtract(5, 2) == 3"}],
+        artifacts_dir=tmp_path / "artifacts",
+        workspace_root=tmp_path / "ws",
+        sandbox=_BaselineFailSandbox(),
+        llm=_FakeLLM(),
+        patch_files={"src/sample/math_ops.py": "def add(a: int, b: int) -> int:\n    return a + b\n\ndef subtract(a: int, b: int) -> int:\n    return a - b\n"},
+        acceptance_tests={"tests/test_ac.py": "from sample.math_ops import subtract\n\ndef test_ac1():\n    assert subtract(5, 2) == 3\n"},
+    )
+    assert state.status == "passed", f"error={state.error}"
+    assert state.publish_eligible is True
+    assert state.unrelated_baseline_failures == ["tests/test_unrelated.py::test_old"]
+    g2 = next(g for g in state.gate_results if g.gate == "G2")
+    assert g2.verdict == "pass"
+
+
+def test_validate_requirements_txt_rejects_trailing_flags_after_hash() -> None:
+    from factory.b0.errors import FactoryError
+    from factory.issue_pr.profile import _validate_requirements_txt
+
+    with pytest.raises(FactoryError):
+        _validate_requirements_txt("requests==2.32.3 --hash=sha256:abcd --extra-index-url https://evil.example/simple\n")
+
+    with pytest.raises(FactoryError):
+        _validate_requirements_txt("requests==2.32.3 \\\n  --hash=sha256:abcd -f /tmp/wheels\n")
+
+    with pytest.raises(FactoryError):
+        _validate_requirements_txt("./local_pkg.whl\n")
+
+    _validate_requirements_txt("requests==2.32.3 --hash=sha256:0123456789abcdef\n")
+
+
+def test_investigate_request_requires_frontend_evidence_and_checks_request_url(tmp_path: Path) -> None:
+    from factory.issue_pr.investigator import investigate_request
+
+    backend_only = investigate_request(
+        tmp_path,
+        {"backend/src/db.py": "def connect(): pass\n"},
+        "Worker fails with connection refused to local queue.",
+    )
+    assert backend_only.classification == "code_defect"
+
+    fe_with_url_in_request = investigate_request(
+        tmp_path,
+        {"frontend/src/lib/api.ts": "export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';\n"},
+        "Frontend cannot connect to https://api.example.com/health",
+    )
+    assert fe_with_url_in_request.classification == "code_defect"
+
+
+def test_run_worker_error_persistence_checks_502_and_publish_invalid_run_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+    import httpx
+    from fastapi.testclient import TestClient
+    from factory.api.app import create_app
+    from factory.issue_pr.models import AcceptanceCriterion, IssuePRRunState
+    from factory.issue_pr.publisher import PublishBlockedError, publish_draft_pr
+    from factory.storage.store import FileStore
+
+    from factory.github.models import GitHubUser
+
+    app = create_app(store=FileStore(tmp_path / "artifacts"))
+    sid = app.state.github_sessions.create_session(GitHubUser(id=1, login="tester"), "ghu_tok")
+    manager = app.state.issue_pr_manager
+
+    # 1. _run_worker crash persists errored state + EVIDENCE.md with redacted secret
+    initial = IssuePRRunState(
+        run_id="run-worker-crash",
+        status="queued",
+        owner="acme",
+        repo="demo",
+        repo_url="https://github.com/acme/demo",
+        base_branch="main",
+        base_sha="a" * 40,
+        request_text="Fix bug",
+        title="Fix bug",
+        acceptance_criteria=[AcceptanceCriterion(id="AC1", text="works")],
+    )
+    run_dir = manager._store._run_dir(initial.run_id)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "issue_pr.json").write_text(initial.model_dump_json(), encoding="utf-8")
+
+    monkeypatch.setattr(
+        "factory.api.github_routes.classify_and_run_verification",
+        lambda **_kw: (_ for _ in ()).throw(RuntimeError("boom with ghp_secret123")),
+    )
+    manager._run_worker(initial, "ghp_secret123")
+    saved = IssuePRRunState.model_validate_json((run_dir / "issue_pr.json").read_text(encoding="utf-8"))
+    assert saved.status == "errored"
+    assert "ghp_secret123" not in (saved.error or "")
+    assert (run_dir / "EVIDENCE.md").is_file()
+
+    # 2. /checks maps httpx.HTTPError to 502
+    client = TestClient(app)
+    client.cookies.set("ctf_gh_session", sid)
+    monkeypatch.setattr(
+        app.state.github_client,
+        "verify_repo_access",
+        lambda *_a, **_kw: (_ for _ in ()).throw(httpx.ConnectError("gh down")),
+    )
+    checks_resp = client.get(f"/issue-pr/runs/{initial.run_id}/checks")
+    assert checks_resp.status_code == 502
+
+    # 3. publish_draft_pr rejects path-traversal run_id
+    with pytest.raises(PublishBlockedError):
+        publish_draft_pr(
+            run_id="..",
+            artifacts_dir=tmp_path / "artifacts",
+            workspace_root=tmp_path / "ws",
+            gh_client=app.state.github_client,
+            user_token="ghu_tok",
+        )
+
+
+def test_dropped_passing_test_with_baseline_failures_is_regression_failed(tmp_path: Path) -> None:
+    from factory.b0.schemas import LLMResult
+    from factory.issue_pr.workflow import classify_and_run_verification
+
+    bare_dir, _, sha = _init_local_bare_and_seed_repo(tmp_path)
+
+    class _DroppingSandbox:
+        def run(self, image: str, overlay: Patch, cmd: str, timeout_s: int, trusted_tests: Patch | None = None) -> SandboxResult:
+            if "test_ac.py" in cmd:
+                passed = "def subtract(" in overlay.files.get("src/sample/math_ops.py", "")
+                return SandboxResult(
+                    exit_code=0 if passed else 1,
+                    tests={"tests/test_ac.py::test_ac1": "passed" if passed else "failed"},
+                    expected_test_ids=["tests/test_ac.py::test_ac1"],
+                    actual_test_ids=["tests/test_ac.py::test_ac1"],
+                )
+            if "def subtract(" not in overlay.files.get("src/sample/math_ops.py", ""):
+                return SandboxResult(
+                    exit_code=1,
+                    tests={"tests/test_math.py::test_add": "passed", "tests/test_old.py::test_fail": "failed"},
+                    expected_test_ids=["tests/test_math.py::test_add", "tests/test_old.py::test_fail"],
+                    actual_test_ids=["tests/test_math.py::test_add", "tests/test_old.py::test_fail"],
+                )
+            # Patch drops tests/test_math.py::test_add without adding a new failed ID
+            return SandboxResult(
+                exit_code=1,
+                tests={"tests/test_old.py::test_fail": "failed"},
+                expected_test_ids=["tests/test_old.py::test_fail"],
+                actual_test_ids=["tests/test_old.py::test_fail"],
+            )
+
+    class _FakeLLM:
+        def complete(self, role: str, messages: list[dict[str, str]], schema: Any = None) -> LLMResult:
+            return LLMResult(role=role, content='{"classification": "code_defect", "summary": "ok", "missing_detail": null}', model="m")
+
+    state = classify_and_run_verification(
+        run_id="run-dropped-pass",
+        owner="acme",
+        repo="demo",
+        repo_url=str(bare_dir),
+        base_branch="main",
+        base_sha=sha,
+        request_text="Add subtract helper",
+        title="Add subtract",
+        acceptance_criteria_raw=[{"id": "AC1", "text": "subtract(5, 2) == 3"}],
+        artifacts_dir=tmp_path / "artifacts",
+        workspace_root=tmp_path / "ws",
+        sandbox=_DroppingSandbox(),
+        llm=_FakeLLM(),
+        patch_files={"src/sample/math_ops.py": "def add(a: int, b: int) -> int:\n    return a + b\n\ndef subtract(a: int, b: int) -> int:\n    return a - b\n"},
+        acceptance_tests={"tests/test_ac.py": "from sample.math_ops import subtract\n\ndef test_ac1():\n    assert subtract(5, 2) == 3\n"},
+    )
+    assert state.status == "regression_failed"
+    assert state.publish_eligible is False
+
+
+def test_monorepo_generate_patch_and_tests_preserves_subpath_and_additional_context() -> None:
+    from factory.b0.schemas import LLMResult
+    from factory.issue_pr.models import AcceptanceCriterion
+    from factory.issue_pr.workflow import _generate_patch_and_tests
+
+    seen_prompts: list[str] = []
+
+    class _FakeLLM:
+        def complete(self, role: str, messages: list[dict[str, str]], schema: Any = None) -> LLMResult:
+            seen_prompts.append(messages[-1]["content"])
+            if role == "TEST_WRITER":
+                return LLMResult(
+                    role=role,
+                    content='{"files": {"tests/unit/test_ac.py": "def test_ac1():\\n    assert True\\n"}, "test_ids": ["test_ac1"]}',
+                    model="m",
+                )
+            return LLMResult(
+                role=role,
+                content='{"files": {"backend/src/app.py": "def ok():\\n    return True\\n"}}',
+                model="m",
+            )
+
+    idea, _spec, _snap, _fb, _patch, tests = _generate_patch_and_tests(
+        {"backend/src/app.py": "def ok():\n    return False\n"},
+        "a" * 40,
+        "Fix ok",
+        "Fix ok endpoint",
+        [AcceptanceCriterion(id="AC1", text="ok returns True")],
+        _FakeLLM(),
+        additional_context="Deployed at https://api.example.com",
+        project_subdir="backend",
+        ac_test_dir="backend/tests",
+    )
+    assert "https://api.example.com" in idea.rationale
+    assert any("https://api.example.com" in p for p in seen_prompts)
+    assert "backend/tests/unit/test_ac.py" in tests.files
+    assert tests.test_ids == ["tests/unit/test_ac.py::test_ac1"]

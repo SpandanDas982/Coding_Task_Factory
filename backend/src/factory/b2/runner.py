@@ -20,6 +20,7 @@ from factory.b2.policy import SandboxPolicy, qualify_policy
 
 _TAIL_CHARS = 4000
 _MAX_JUNIT_BYTES = 10 * 1024 * 1024
+_MAX_BASE_FILE_BYTES = 10 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -97,10 +98,25 @@ class DockerSandboxBackend:
         _ensure_world_readable(workdir)
         container_name = f"ctf-sbx-{uuid.uuid4().hex[:12]}"
         out_dir = Path(tempfile.mkdtemp(prefix=f"{container_name}-out-"))
+        cfg_dir: Path | None = None
         try:
             os.chmod(out_dir, 0o777)
         except OSError:
             pass
+
+        extra_flags: list[str] = ["-e", "AWS_EC2_METADATA_DISABLED=true"]
+        for k, v in policy.env:
+            extra_flags.extend(["-e", f"{k}={v}"])
+        if policy.ro_files:
+            cfg_dir = Path(tempfile.mkdtemp(prefix=f"{container_name}-cfg-"))
+            for rel, content in policy.ro_files:
+                dest = (cfg_dir / rel.lstrip("/")).resolve()
+                if not dest.is_relative_to(cfg_dir.resolve()):
+                    raise SandboxInfraError(f"Invalid ro_files path: {rel!r}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(content, encoding="utf-8")
+            _ensure_world_readable(cfg_dir)
+            extra_flags.extend(["-v", f"{cfg_dir}:/ctf-cfg:ro"])
 
         inner_cmd = (
             'mkdir -p /tmp/out /ctf-out && '
@@ -126,6 +142,7 @@ class DockerSandboxBackend:
             "--security-opt=no-new-privileges:true",
             "-e",
             "PYTEST_ADDOPTS=--junitxml=/ctf-out/junit.xml",
+            *extra_flags,
             "-v",
             f"{workdir}:/ctf-overlay:ro",
             "-v",
@@ -178,6 +195,8 @@ class DockerSandboxBackend:
             raise SandboxInfraError(f"Docker execution failed: {exc}") from exc
         finally:
             shutil.rmtree(out_dir, ignore_errors=True)
+            if cfg_dir is not None:
+                shutil.rmtree(cfg_dir, ignore_errors=True)
 
 
 class IsolatedSandboxRunner:
@@ -188,12 +207,14 @@ class IsolatedSandboxRunner:
         backend: SandboxBackend | None = None,
         policy: SandboxPolicy | None = None,
         max_ops: int | None = None,
+        base_dir: Path | None = None,
     ) -> None:
         self._policy = policy or SandboxPolicy()
         self._policy_identity = qualify_policy(self._policy)
         self._op_count = 0
         self._total_duration_s = 0.0
         self._max_ops = max_ops
+        self._base_dir = base_dir
         if backend is not None:
             self._backend = backend
         elif os.getenv("SANDBOX_PROVIDER", "").strip().lower() == "contree":
@@ -245,6 +266,23 @@ class IsolatedSandboxRunner:
         with tempfile.TemporaryDirectory(prefix=f"ctf-sbx-{op_id}-") as tmp_dir:
             workdir = Path(tmp_dir)
             try:
+                if self._base_dir is not None and self._base_dir.is_dir():
+                    skip_parts = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+                    resolved_workdir = workdir.resolve()
+                    for src_path in sorted(self._base_dir.rglob("*")):
+                        if src_path.is_symlink() or not src_path.is_file():
+                            continue
+                        rel = src_path.relative_to(self._base_dir).as_posix()
+                        if any(p in skip_parts for p in rel.split("/")) or rel in validated_files:
+                            continue
+                        if src_path.stat().st_size > _MAX_BASE_FILE_BYTES:
+                            continue
+                        dest = (workdir / rel).resolve()
+                        if not dest.is_relative_to(resolved_workdir):
+                            continue
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(src_path, dest)
+
                 for rel, content in validated_files.items():
                     dest = workdir / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)

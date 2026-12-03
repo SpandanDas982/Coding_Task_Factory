@@ -72,8 +72,16 @@ async function request<T>(
     let detail = response.statusText || `HTTP ${response.status}`;
     try {
       const errJson = await response.json();
-      if (errJson && typeof errJson === 'object' && typeof errJson.detail === 'string') {
-        detail = errJson.detail;
+      if (errJson && typeof errJson === 'object') {
+        if (typeof errJson.detail === 'string') {
+          detail = errJson.detail;
+        } else if (Array.isArray(errJson.detail) && errJson.detail.length > 0) {
+          detail = errJson.detail
+            .map((e: { loc?: unknown[]; msg?: string }) =>
+              e?.msg ? `${Array.isArray(e.loc) ? e.loc.slice(1).join('.') + ': ' : ''}${e.msg}` : JSON.stringify(e),
+            )
+            .join('; ');
+        }
       }
     } catch {
       // Fallback to text or statusText if not valid JSON
@@ -225,6 +233,7 @@ export class TaskFactoryClient {
       base_branch: string;
       base_sha: string;
       request_text: string;
+      additional_context?: string;
       title?: string;
     },
     options?: RequestOptions
@@ -244,6 +253,7 @@ export class TaskFactoryClient {
       base_sha: string;
       installation_id?: number;
       request_text: string;
+      additional_context?: string;
       title?: string;
       acceptance_criteria: AcceptanceCriterion[];
       idempotency_key?: string;
@@ -270,6 +280,17 @@ export class TaskFactoryClient {
       this.baseUrl,
       `/issue-pr/runs/${encodeURIComponent(runId)}/publish`,
       { ...options, method: 'POST' }
+    );
+  }
+
+  async getIssuePrChecks(
+    runId: string,
+    options?: RequestOptions
+  ): Promise<{ status: string; total_count: number; check_runs: Array<{ name: string; status: string; conclusion: string | null }> }> {
+    return request(
+      this.baseUrl,
+      `/issue-pr/runs/${encodeURIComponent(runId)}/checks`,
+      options
     );
   }
 }

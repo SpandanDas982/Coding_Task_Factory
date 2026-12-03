@@ -96,7 +96,12 @@ def publish_draft_pr(
     user_token: str,
 ) -> DraftPRResult:
     """Verify access and base freshness, push tested commit, and open or reuse a draft PR."""
-    run_dir = artifacts_dir / run_id
+    from factory.storage.store import FileStore
+
+    try:
+        run_dir = FileStore(artifacts_dir)._run_dir(run_id)
+    except Exception as exc:
+        raise PublishBlockedError(f"Invalid run_id: {run_id!r}") from exc
     lock = _get_lock(run_id)
     with lock:
         state = _load_state(run_dir)
@@ -129,9 +134,14 @@ def publish_draft_pr(
             )
 
         # 4. Check that remote base branch still matches tested base SHA
-        _, remote_base_sha = gh_client.resolve_branch_head(
-            user_token, state.owner, state.repo, state.base_branch
-        )
+        try:
+            _, remote_base_sha = gh_client.resolve_branch_head(
+                user_token, state.owner, state.repo, state.base_branch
+            )
+        except PermissionError:
+            raise
+        except Exception as exc:
+            raise ExternalGitHubError(f"Failed to verify remote base branch: {redact_secrets(str(exc), [user_token])}") from exc
         if remote_base_sha != state.base_sha:
             state = state.model_copy(
                 update={
@@ -146,11 +156,16 @@ def publish_draft_pr(
         # 5. Mint installation token (fallback to user_token only if installation_id absent)
         secrets = [user_token]
         inst_id = authorized_repo.installation_id or state.installation_id
-        push_token = gh_client.get_installation_token(inst_id) if inst_id else user_token
+        try:
+            push_token = gh_client.get_installation_token(inst_id) if inst_id else user_token
+        except PermissionError:
+            raise
+        except Exception as exc:
+            raise ExternalGitHubError(f"Failed to obtain installation token: {redact_secrets(str(exc), secrets)}") from exc
         if push_token != user_token:
             secrets.append(push_token)
 
-        branch_name = ps.branch_name or f"ctf/issue-{run_id[:32]}"
+        branch_name = ps.branch_name or f"ctf/{run_id}"
         clone_url = authorized_repo.clone_url or state.clone_url or state.repo_url
         repo_dir = workspace_root / run_id / "repo"
 
