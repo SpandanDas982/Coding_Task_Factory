@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from factory.b0.schemas import GateResult
+from factory.issue_pr.investigator import InvestigationFinding
 
 IssuePRStatus = Literal[
     "queued",
     "running",
+    "needs_user_input",
+    "config_or_service_issue",
+    "insufficient_context",
     "passed",
     "setup_failed",
     "timed_out",
@@ -48,6 +52,7 @@ class TestRunEvidence(BaseModel):
     errors: int = 0
     duration_s: float = 0.0
     test_ids: list[str] = Field(default_factory=list)
+    diagnostic: str | None = None
 
 
 class IssuePRPublishState(BaseModel):
@@ -83,9 +88,14 @@ class IssuePRRunState(BaseModel):
     tested_commit_sha: str | None = None
     installation_id: int | None = None
     request_text: str
+    additional_context: str = ""
     title: str
     acceptance_criteria: list[AcceptanceCriterion] = Field(default_factory=list)
+    investigation: InvestigationFinding | None = None
+    localization: dict[str, Any] | None = None
+    unrelated_baseline_failures: list[str] = Field(default_factory=list)
     test_cmd: str = ""
+    sandbox_image: str = ""
     before_suite: TestRunEvidence | None = None
     before_acceptance: TestRunEvidence | None = None
     after_acceptance: TestRunEvidence | None = None
