@@ -687,6 +687,7 @@ def test_p5_publish_blocks_commit_parent_not_base_sha(tmp_path: Path) -> None:
         base_branch="main",
         base_sha=base_sha,
         tested_commit_sha=c2_sha,
+        tested_patch_hash="c" * 64,
         request_text="Fix",
         title="Fix",
         changed_files=["src/calc.py"],

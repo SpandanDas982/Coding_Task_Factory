@@ -44,7 +44,7 @@ class FlakinessGate:
             outcome = check_sandbox_outcome(self.name, res, ctx.attempt_number)
             if outcome:
                 return outcome
-            if res.exit_code != 0:
+            if res.exit_code != 0 or any(v in ("failed", "error") for v in (res.tests or {}).values()):
                 return GateResult(
                     gate=self.name,
                     verdict="fail",

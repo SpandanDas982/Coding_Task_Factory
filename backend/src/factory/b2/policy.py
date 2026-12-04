@@ -9,6 +9,8 @@ from factory.b0.errors import SecurityPolicyError
 
 _ENV_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 _FORBIDDEN_ENV_SUBSTRS = ("SECRET", "TOKEN", "PASSWORD", "PRIVATE_KEY", "API_KEY", "ACCESS_KEY")
+_FORBIDDEN_ENV_KEYS = frozenset({"PYTEST_ADDOPTS"})
+_FORBIDDEN_ENV_PREFIXES = ("PYTHON", "LD_")
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ def qualify_policy(policy: SandboxPolicy) -> str:
             raise SecurityPolicyError(f"Sandbox policy violation: invalid env key {k!r}")
         if any(sub in k for sub in _FORBIDDEN_ENV_SUBSTRS):
             raise SecurityPolicyError(f"Sandbox policy violation: credential env key {k!r} is forbidden")
+        if k in _FORBIDDEN_ENV_KEYS or any(k.startswith(pfx) for pfx in _FORBIDDEN_ENV_PREFIXES):
+            raise SecurityPolicyError(f"Sandbox policy violation: runtime override env key {k!r} is forbidden")
         if any(ch in v for ch in ("\n", "\r", "\x00")):
             raise SecurityPolicyError(f"Sandbox policy violation: invalid env value for {k!r}")
     for rel, _content in policy.ro_files:

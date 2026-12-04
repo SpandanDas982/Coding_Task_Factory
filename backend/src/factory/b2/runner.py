@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -66,14 +67,22 @@ def _decode_output(raw: str | bytes | None) -> str:
 
 
 def _read_junit_safely(junit_path: Path) -> str:
-    if not junit_path.exists() and not junit_path.is_symlink():
-        return ""
     if junit_path.is_symlink():
         raise SandboxInfraError("Refusing to read symlinked junit.xml from sandbox")
     try:
-        if junit_path.stat().st_size > _MAX_JUNIT_BYTES:
-            raise SandboxInfraError("junit.xml exceeds maximum allowed size")
-        return junit_path.read_text(encoding="utf-8")
+        st = junit_path.lstat()
+    except FileNotFoundError:
+        return ""
+    if stat.S_ISLNK(st.st_mode):
+        raise SandboxInfraError("Refusing to read symlinked junit.xml from sandbox")
+    if not stat.S_ISREG(st.st_mode):
+        raise SandboxInfraError("Refusing to read non-regular junit.xml from sandbox")
+    if st.st_size > _MAX_JUNIT_BYTES:
+        raise SandboxInfraError("junit.xml exceeds maximum allowed size")
+    try:
+        fd = os.open(junit_path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "r", encoding="utf-8") as f:
+            return f.read(_MAX_JUNIT_BYTES + 1)
     except (OSError, UnicodeDecodeError) as exc:
         raise SandboxInfraError(f"Failed to read junit.xml: {exc}") from exc
 
@@ -120,11 +129,12 @@ class DockerSandboxBackend:
 
         inner_cmd = (
             'mkdir -p /tmp/out /ctf-out && '
+            'rm -f /ctf-out/junit.xml /tmp/out/junit.xml /out/junit.xml && '
             'if [ -n "$(ls -A /ctf-overlay)" ]; then cp -r /ctf-overlay/. /workspace/ || exit 125; fi; '
             f'({cmd}); _rc=$?; '
             'if [ ! -f /ctf-out/junit.xml ] && [ ! -L /ctf-out/junit.xml ]; then '
-            'if [ -f /tmp/out/junit.xml ] && [ ! -L /tmp/out/junit.xml ]; then cp /tmp/out/junit.xml /ctf-out/junit.xml; '
-            'elif [ -f /out/junit.xml ] && [ ! -L /out/junit.xml ]; then cp /out/junit.xml /ctf-out/junit.xml; fi; fi; '
+            'if [ -d /tmp/out ] && [ ! -L /tmp/out ] && [ -f /tmp/out/junit.xml ] && [ ! -L /tmp/out/junit.xml ]; then cp /tmp/out/junit.xml /ctf-out/junit.xml; '
+            'elif [ -d /out ] && [ ! -L /out ] && [ -f /out/junit.xml ] && [ ! -L /out/junit.xml ]; then cp /out/junit.xml /ctf-out/junit.xml; fi; fi; '
             'exit $_rc'
         )
         docker_cmd = [
@@ -135,14 +145,19 @@ class DockerSandboxBackend:
             container_name,
             "--network=none",
             "--user=65534:65534",
+            "--read-only",
+            "--tmpfs=/workspace:rw,nosuid,nodev,size=512m",
+            "--tmpfs=/tmp:rw,nosuid,nodev,size=256m",
+            "--entrypoint=",
             f"--cpus={policy.cpus}",
             f"--memory={policy.memory_mb}m",
+            f"--memory-swap={policy.memory_mb}m",
             f"--pids-limit={policy.pids_limit}",
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges:true",
+            *extra_flags,
             "-e",
             "PYTEST_ADDOPTS=--junitxml=/ctf-out/junit.xml",
-            *extra_flags,
             "-v",
             f"{workdir}:/ctf-overlay:ro",
             "-v",
@@ -295,7 +310,7 @@ class IsolatedSandboxRunner:
                     timeout_s=timeout_s,
                     policy=self._policy,
                 )
-                tests = parse_junit_xml(exec_res.junit_xml)
+                tests = parse_junit_xml(exec_res.junit_xml, strict=True)
             except (SandboxInfraError, OSError) as exc:
                 dur = round(time.monotonic() - start, 4)
                 self._total_duration_s += dur

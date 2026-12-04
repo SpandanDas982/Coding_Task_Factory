@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -38,8 +39,10 @@ def _ensure_safe_dir(path: Path, root: Path) -> None:
 
 def _write_json(path: Path, data: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
         f.write(canonical_json(data))
+    os.replace(tmp, path)
 
 
 def _validate_patch_paths_for_dir(base_dir: Path, patch: Patch | None) -> None:

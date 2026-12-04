@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 from factory.b0.contracts import LLMClient, SandboxRunner
 from factory.b0.errors import PathValidationError, SandboxInfraError, SecurityPolicyError
@@ -79,6 +79,8 @@ _NON_BEHAVIORAL_ERRORS = (
 
 def is_collection_or_syntax_error(res: SandboxResult) -> bool:
     """Return True when pytest failed during collection/import/syntax rather than behaviorally."""
+    if res.exit_code == 0 and res.tests and all(v == "passed" for v in res.tests.values()):
+        return False
     if res.exit_code in _COLLECTION_EXIT_CODES:
         return True
     combined_output = f"{res.stdout_tail}\n{res.stderr_tail}".lower()
@@ -136,23 +138,23 @@ def run_sandbox_tests(
 
     expected_ids = res.expected_test_ids or (tests.test_ids if tests else [])
     if res.exit_code in (0, 1) and not is_collection_or_syntax_error(res):
-        if expected_ids:
-            def _norm(tid: str) -> str:
-                if "::" in tid:
-                    p, n = tid.split("::", 1)
-                    p = p.replace("\\", "/")
-                    if p.endswith(".py"):
-                        p = p[:-3]
-                    p = p.replace("/", ".")
-                    return f"{p}::{n}"
-                return tid
+        def _norm(tid: str) -> str:
+            if "::" in tid:
+                p, n = tid.split("::", 1)
+                p = p.replace("\\", "/")
+                if p.endswith(".py"):
+                    p = p[:-3]
+                p = p.replace("/", ".")
+                return f"{p}::{n}"
+            return tid
 
+        if expected_ids and res.actual_test_ids:
             actual_set = {_norm(tid) for tid in res.actual_test_ids}
             actual_bases = {_norm(tid).split("[", 1)[0] for tid in res.actual_test_ids}
             missing = [
                 eid
                 for eid in expected_ids
-                if _norm(eid) not in actual_set and _norm(eid).split("[", 1)[0] not in actual_bases
+                if _norm(eid) not in actual_set and ("[" in eid or _norm(eid) not in actual_bases)
             ]
             if missing:
                 return SandboxResult(
@@ -170,6 +172,12 @@ def run_sandbox_tests(
 
         if res.exit_code == 0 and res.tests:
             actual_tests = res.tests
+            if any(v in ("failed", "error") for v in actual_tests.values()):
+                return SandboxResult(
+                    exit_code=1,
+                    termination_status="blocked",
+                    stderr_tail="GRADING_TAMPER_DETECTED: JUnit reported failed/error tests despite exit_code=0.",
+                )
             if all(v == "skipped" for v in actual_tests.values()):
                 return SandboxResult(
                     exit_code=1,
@@ -177,8 +185,14 @@ def run_sandbox_tests(
                     stderr_tail="GRADING_TAMPER_DETECTED: Expected tests were skipped.",
                 )
             if expected_ids:
+                norm_actual = {_norm(k): v for k, v in actual_tests.items()}
                 for eid in expected_ids:
-                    matching = [v for k, v in actual_tests.items() if k == eid or k.split("[", 1)[0] == eid]
+                    neid = _norm(eid)
+                    matching = [
+                        v
+                        for nk, v in norm_actual.items()
+                        if nk == neid or ("[" not in neid and nk.split("[", 1)[0] == neid)
+                    ]
                     if matching and any(v == "skipped" for v in matching):
                         return SandboxResult(
                             exit_code=1,

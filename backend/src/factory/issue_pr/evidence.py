@@ -33,7 +33,7 @@ def render_evidence_md(run: IssuePRRunState, extra_secrets: list[str] | None = N
         "## Publish Eligibility & Execution Attestation",
         "",
         f"- **Publish Eligibility**: `{run.publish_eligible}` — status=`{run.status}`, "
-        f"gates_passed=`{all(g.verdict == 'pass' for g in run.gate_results) and len(run.gate_results) >= 7}`",
+        f"gates_passed=`{all({g.gate: g.verdict for g in run.gate_results}.get(f'G{i}') == 'pass' for i in range(1, 8))}`",
         f"- **repro_attempts**: `{run.repro_attempts}`",
         f"- **patch_attempts**: `{run.patch_attempts}`",
         f"- **context_expansions**: `{run.context_expansions}`",

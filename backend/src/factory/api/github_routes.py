@@ -203,8 +203,8 @@ class IssuePRJobManager:
             return None
         try:
             return IssuePRRunState.model_validate(json.loads(jp.read_text(encoding="utf-8")))
-        except Exception:
-            return None
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Corrupted run state for {run_id}.") from exc
 
     def load_and_reconcile_run(self, run_id: str) -> IssuePRRunState | None:
         run_dir = self._store._run_dir(run_id)
@@ -214,8 +214,8 @@ class IssuePRJobManager:
         with self._lock:
             try:
                 st = IssuePRRunState.model_validate(json.loads(jp.read_text(encoding="utf-8")))
-            except Exception:
-                return None
+            except Exception as exc:
+                raise HTTPException(status_code=500, detail=f"Corrupted run state for {run_id}.") from exc
             if st.status in ("queued", "running") and run_id not in self._active_runs:
                 st = st.model_copy(
                     update={

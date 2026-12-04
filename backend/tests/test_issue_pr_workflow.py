@@ -311,9 +311,27 @@ def test_double_submission_and_push_success_pr_failure_recovery(tmp_path: Path, 
 
         def run(self, image: str, overlay: Patch, cmd: str, timeout_s: int, trusted_tests: Patch | None = None) -> SandboxResult:
             self.calls += 1
-            if self.calls == 2:
+            if "test_ac.py" in cmd:
+                code = overlay.files.get("src/sample/math_ops.py", "")
+                if "def subtract" in code and "a - b" in code:
+                    return SandboxResult(exit_code=0, tests={"tests.test_ac::test_ac1": "passed"}, actual_test_ids=["tests.test_ac::test_ac1"])
                 return SandboxResult(exit_code=1, tests={"tests.test_ac::test_ac1": "failed"}, actual_test_ids=["tests.test_ac::test_ac1"])
             return SandboxResult(exit_code=0, tests={"tests.test_math::test_add": "passed"}, actual_test_ids=["tests.test_math::test_add"])
+
+    class _GateLLM:
+        def complete(self, role: str, *_a: Any, **_kw: Any) -> Any:
+            from factory.b0.schemas import LLMResult
+            if role == "WRITER":
+                return LLMResult(role=role, content='{"classification": "code_defect", "summary": "missing subtract"}', model="fake")
+            if role == "SOLVER_B":
+                return LLMResult(role=role, content='{"files": {"src/sample/math_ops.py": "def add(a: int, b: int) -> int:\\n    return a + b\\n\\ndef subtract(a: int, b: int) -> int:\\n    return a - b\\n"}}', model="fake")
+            if role == "arena_generator":
+                return LLMResult(role=role, content='[{"name": "alt_wrong", "code": "def subtract(a, b):\\n    return 0\\n"}]', model="fake")
+            if role == "arena_witness":
+                return LLMResult(role=role, content='{"valid": false}', model="fake")
+            if role in ("JUDGE", "spec_judge"):
+                return LLMResult(role=role, content='{"verdict": "pass", "aligned": true, "unsupported": []}', model="fake")
+            raise AssertionError(f"Unexpected role {role}")
 
     run_id = "issue-pr-recover"
     state = classify_and_run_verification(
@@ -329,9 +347,9 @@ def test_double_submission_and_push_success_pr_failure_recovery(tmp_path: Path, 
         artifacts_dir=store.root,
         workspace_root=tmp_path / "ws",
         sandbox=_PassingSandbox(),
+        llm=_GateLLM(),
         patch_files={"src/sample/math_ops.py": "def add(a: int, b: int) -> int:\n    return a + b\n\ndef subtract(a: int, b: int) -> int:\n    return a - b\n"},
         acceptance_tests={"tests/test_ac.py": "from sample.math_ops import subtract\n\ndef test_ac1():\n    assert subtract(5, 2) == 3\n"},
-        gate_results_override=[GateResult(gate=f"G{i}", verdict="pass") for i in range(1, 8)],
     )
     assert state.publish_eligible is True
     assert state.tested_commit_sha is not None

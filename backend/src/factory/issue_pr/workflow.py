@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import shlex
+import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -163,7 +164,7 @@ def _to_evidence(
         actual = "timed_out"
     elif not res.tests and not res.actual_test_ids:
         actual = "missing_results"
-    elif res.exit_code == 0 and counts["failed"] == 0 and counts["error"] == 0:
+    elif res.exit_code == 0 and counts["failed"] == 0 and counts["error"] == 0 and (counts["passed"] > 0 or counts["skipped"] == 0):
         actual = "pass"
     else:
         actual = "fail"
@@ -203,7 +204,9 @@ def _save_run_state(
             hist.append(state.status)
         state = state.model_copy(update={"stage_history": hist})
     md_path = run_dir / "EVIDENCE.md"
-    md_path.write_text(render_evidence_md(state, secrets), encoding="utf-8")
+    tmp_md = md_path.with_name(f".{md_path.name}.{os.getpid()}.tmp")
+    tmp_md.write_text(render_evidence_md(state, secrets), encoding="utf-8")
+    os.replace(tmp_md, md_path)
     state = state.model_copy(update={"evidence_md_path": str(md_path)})
     _write_json(run_dir / "issue_pr.json", state.model_dump(mode="json"))
     return state
@@ -240,8 +243,11 @@ def _hash_files(files: dict[str, str]) -> dict[str, str]:
 def _hash_patch(patch: Patch) -> str:
     h = hashlib.sha256()
     for k in sorted(patch.files.keys()):
-        h.update(k.encode("utf-8"))
-        h.update(patch.files[k].encode("utf-8", errors="replace"))
+        raw = patch.files[k].encode("utf-8", errors="replace")
+        h.update(f"{len(k)}:{k}\n".encode("utf-8"))
+        h.update(f"{len(raw)}:".encode("utf-8"))
+        h.update(raw)
+        h.update(b"\n")
     return h.hexdigest()
 
 
@@ -257,7 +263,12 @@ def _normalize_test_suite(tests: TestSuite, *, project_subdir: str, ac_test_dir:
     first_rel = next(iter(normalized_test_files.keys()), f"{ac_test_dir}/test_ac.py")
     if project_subdir != "." and first_rel.startswith(f"{project_subdir}/"):
         first_rel = first_rel[len(f"{project_subdir}/") :]
-    norm_ids = [tid if "::" in tid else f"{first_rel}::{tid}" for tid in tests.test_ids]
+    norm_ids: list[str] = []
+    for tid in tests.test_ids:
+        cleaned = tid.replace("\\", "/")
+        if project_subdir != "." and cleaned.startswith(f"{project_subdir}/"):
+            cleaned = cleaned[len(f"{project_subdir}/") :]
+        norm_ids.append(cleaned if "::" in cleaned else f"{first_rel}::{cleaned}")
     return TestSuite(files=normalized_test_files, test_ids=norm_ids)
 
 
@@ -585,13 +596,20 @@ def classify_and_run_verification(
         try:
             for p in patch_files:
                 validate_relative_path(p, root=repo_dir)
+                if p in acceptance_tests or is_test_or_protected_path(p):
+                    raise PathValidationError(f"Pre-supplied patch attempted to modify protected/test path: {p!r}")
             for t_path in acceptance_tests:
                 _validate_test_path(t_path, repo_dir)
-        except (FactoryError, PathValidationError, ValueError) as exc:
+        except PathValidationError as exc:
+            state = state.model_copy(
+                update={"status": "invalid_patch", "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
+            )
+            return _save_run_state(artifacts_dir, state, secrets, stages)
+        except (FactoryError, ValueError) as exc:
             state = state.model_copy(
                 update={"status": "errored", "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
             )
-            return _save_run_state(artifacts_dir, state, secrets)
+            return _save_run_state(artifacts_dir, state, secrets, stages)
         tests = TestSuite(files=dict(acceptance_tests), test_ids=[])
         idea = TaskIdea(title=title, task_type="B", rationale=request_text, target_files=sorted(patch_files.keys()))
         spec = TaskSpec(
@@ -604,7 +622,7 @@ def classify_and_run_verification(
         repro_limit = 0
     else:
         if llm is None:
-            cfg = build_factory_config(repo_url, base_sha, task_type="B", tasks=1, budgets=BudgetConfig())
+            cfg = build_factory_config(repo_url, base_sha, task_type="B", tasks=1, budgets=effective_budget)
             llm = NebiusLLMClient(
                 model_config=cfg.models,
                 budget_config=cfg.budgets,
@@ -751,6 +769,8 @@ def classify_and_run_verification(
         return _save_run_state(artifacts_dir, state, secrets)
 
     # 2b. Freeze trusted reproduction tests
+    if not tests.test_ids and before_ac_res is not None and before_ac_res.actual_test_ids:
+        tests = tests.model_copy(update={"test_ids": list(before_ac_res.actual_test_ids)})
     frozen_hashes = _hash_files(tests.files)
     stages.extend(["reproduced_behaviorally", "trusted_tests_frozen"])
     state = state.model_copy(update={"frozen_test_hashes": frozen_hashes, "stage_history": stages})
@@ -896,14 +916,17 @@ def classify_and_run_verification(
         )
         return _save_run_state(artifacts_dir, state, secrets)
 
-    # 3. Create exact tested commit on top of base_sha
+    # 3. Create exact tested commit on top of base_sha, then restore repo_dir to base_sha so Step 6/7 run against clean base
     try:
         tested_sha = create_tested_commit(repo_dir, base_sha, patch.files, f"ctf: {title}")
-    except FactoryError as exc:
+        subprocess.run(["git", "-C", str(repo_dir), "update-ref", "refs/ctf/tested", tested_sha], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo_dir), "checkout", "--detach", base_sha], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo_dir), "clean", "-fdx"], check=True, capture_output=True)
+    except (FactoryError, subprocess.CalledProcessError) as exc:
         state = state.model_copy(
             update={"status": "errored", "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
         )
-        return _save_run_state(artifacts_dir, state, secrets)
+        return _save_run_state(artifacts_dir, state, secrets, stages)
 
     diff_text = compute_unified_diff(repo_files, patch.files)
     stages.append("patch_verified_on_frozen_tests")
@@ -953,7 +976,11 @@ def classify_and_run_verification(
     if gate_results_override is not None:
         gate_results = list(gate_results_override)
     else:
-        assert llm is not None and idea is not None and snapshot is not None
+        if llm is None or idea is None or snapshot is None:
+            state = state.model_copy(
+                update={"status": "setup_failed", "publish_eligible": False, "error": "LLM or task context missing for gate pipeline.", "finished_at": _utc_now()}
+            )
+            return _save_run_state(artifacts_dir, state, secrets, stages)
         bundle = TaskBundle(
             run_id=run_id,
             task_id="issue-001",
@@ -1027,12 +1054,14 @@ def classify_and_run_verification(
         return _save_run_state(artifacts_dir, state, secrets, stages)
 
     stages.append("gates_passed")
+    total_s = round(time.monotonic() - start_s, 4)
     state = state.model_copy(
         update={
             "status": "passed",
-            "publish_eligible": True,
-            "sandbox_ops": int(getattr(sandbox, "ops_used", state.sandbox_ops) or state.sandbox_ops),
-            "llm_calls": int(getattr(llm, "calls_made", state.llm_calls) or state.llm_calls),
+            "publish_eligible": gate_results_override is None,
+            "sandbox_ops": int(getattr(sandbox, "op_count", state.sandbox_ops) or state.sandbox_ops),
+            "llm_calls": int(getattr(llm, "call_count", state.llm_calls) or state.llm_calls),
+            "stage_timings_s": {"total_s": total_s},
             "finished_at": _utc_now(),
         }
     )
