@@ -236,6 +236,7 @@ export interface SelectedRepoInfo {
   base_branch: string
   base_sha: string
   test_setup_ok: boolean
+  test_setup_status?: 'unverified' | 'ready' | 'missing'
   test_cmd: string
   setup_error?: string | null
 }
@@ -259,11 +260,14 @@ export interface TestRunEvidence {
   errors: number
   duration_s: number
   test_ids: string[]
+  diagnostic?: string | null
 }
 
 export type IssuePRStatus =
   | 'queued'
   | 'running'
+  | 'needs_user_input'
+  | 'config_or_service_issue'
   | 'passed'
   | 'setup_failed'
   | 'timed_out'
@@ -287,6 +291,14 @@ export interface IssuePRPublishState {
   error?: string | null
 }
 
+export interface InvestigationFinding {
+  classification: 'code_defect' | 'needs_user_input' | 'config_or_service_issue'
+  summary: string
+  evidence_files: string[]
+  missing_detail?: string | null
+  details: string[]
+}
+
 export interface IssuePRRunState {
   run_id: string
   status: IssuePRStatus
@@ -299,8 +311,11 @@ export interface IssuePRRunState {
   tested_commit_sha?: string | null
   installation_id?: number | null
   request_text: string
+  additional_context?: string
   title: string
   acceptance_criteria: AcceptanceCriterion[]
+  investigation?: InvestigationFinding | null
+  unrelated_baseline_failures?: string[]
   test_cmd: string
   before_suite?: TestRunEvidence | null
   before_acceptance?: TestRunEvidence | null

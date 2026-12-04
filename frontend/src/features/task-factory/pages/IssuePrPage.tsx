@@ -71,15 +71,26 @@ export function IssuePrPage() {
 
   const [title, setTitle] = React.useState<string>('');
   const [requestText, setRequestText] = React.useState<string>('');
+  const [additionalContext, setAdditionalContext] = React.useState<string>('');
   const [criteria, setCriteria] = React.useState<AcceptanceCriterion[]>([]);
   const [runState, setRunState] = React.useState<IssuePRRunState | null>(null);
   const [prResult, setPrResult] = React.useState<DraftPRResult | null>(null);
+  const [ciChecks, setCiChecks] = React.useState<{ status: string; total_count: number } | null>(null);
 
   const [busyAction, setBusyAction] = React.useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const ghErr = new URLSearchParams(window.location.search).get('gh_error');
+    if (!ghErr) return null;
+    return `GitHub authentication failed: ${ghErr}`;
+  });
   const idempotencyKeyRef = React.useRef<string>('');
   const fetchGenerationRef = React.useRef<number>(0);
   const repoAbortRef = React.useRef<AbortController | null>(null);
+
+  const rotateIdempotencyKey = React.useCallback(() => {
+    idempotencyKeyRef.current = '';
+  }, []);
 
   const fetchRepositories = React.useCallback(async () => {
     repoAbortRef.current?.abort();
@@ -147,56 +158,26 @@ export function IssuePrPage() {
       fetchGenerationRef.current += 1;
       return;
     }
-    const controller = new AbortController();
-    repoAbortRef.current = controller;
-    const gen = ++fetchGenerationRef.current;
-
-    defaultClient
-      .listGitHubRepos({ signal: controller.signal })
-      .then((res) => {
-        if (gen !== fetchGenerationRef.current) return;
-        setRepos(res.repos);
-        if (res.repos.length === 0) {
-          setRepoStatus('empty');
-          setRepoDiagnostic(
-            res.diagnostic ?? 'No eligible repositories found for your GitHub App installation.'
-          );
-        } else {
-          setRepoStatus('loaded');
-          setRepoDiagnostic(res.diagnostic ?? null);
-        }
-        setRepoError(null);
-      })
-      .catch((err: unknown) => {
-        if (gen !== fetchGenerationRef.current) return;
-        if (err instanceof Error && err.name === 'AbortError') return;
-        if (err instanceof ApiClientError && err.status === 401) {
-          setRepos([]);
-          setSelectedKey('');
-          setSelectedRepo(null);
-          setRepoStatus('expired_session');
-          setSession((prev) => (prev ? { ...prev, authenticated: false, user: null } : prev));
-          return;
-        }
-        setRepos([]);
-        setRepoStatus('error');
-        setRepoError(err instanceof Error ? err.message : 'Failed to load authorized repositories');
-      });
-
+    const timer = window.setTimeout(() => {
+      void fetchRepositories();
+    }, 0);
     return () => {
-      controller.abort();
+      window.clearTimeout(timer);
+      repoAbortRef.current?.abort();
     };
-  }, [authenticatedLogin]);
+  }, [authenticatedLogin, fetchRepositories]);
 
+  const activeRunId = runState?.run_id;
+  const activeRunStatus = runState?.status;
   React.useEffect(() => {
-    if (!runState || (runState.status !== 'queued' && runState.status !== 'running')) {
+    if (!activeRunId || (activeRunStatus !== 'queued' && activeRunStatus !== 'running')) {
       return;
     }
     const controller = new AbortController();
     let ignore = false;
     const timer = window.setInterval(() => {
       defaultClient
-        .getIssuePrRun(runState.run_id, { signal: controller.signal })
+        .getIssuePrRun(activeRunId, { signal: controller.signal })
         .then((next) => {
           if (!ignore) {
             setRunState(next);
@@ -211,9 +192,10 @@ export function IssuePrPage() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [runState]);
+  }, [activeRunId, activeRunStatus]);
 
   const handleSelectRepo = async (fullName: string) => {
+    rotateIdempotencyKey();
     setSelectedKey(fullName);
     setSelectedRepo(null);
     setCriteria([]);
@@ -243,7 +225,7 @@ export function IssuePrPage() {
   };
 
   const isEligibleSelected = Boolean(
-    selectedRepo && selectedRepo.repo.can_push && selectedRepo.test_setup_ok
+    selectedRepo && selectedRepo.repo.can_push && selectedRepo.test_setup_status !== 'missing'
   );
 
   const handleDeriveCriteria = async () => {
@@ -257,6 +239,7 @@ export function IssuePrPage() {
         base_branch: selectedRepo.base_branch,
         base_sha: selectedRepo.base_sha,
         request_text: requestText.trim(),
+        additional_context: additionalContext.trim() || undefined,
         title: title.trim() || undefined,
       });
       setTitle(res.title);
@@ -277,6 +260,12 @@ export function IssuePrPage() {
     setErrorMsg(null);
     setPrResult(null);
     setBusyAction('run');
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `issue-${Date.now()}`;
+    }
     try {
       const res = await defaultClient.createIssuePrRun({
         owner: selectedRepo.repo.owner,
@@ -285,11 +274,13 @@ export function IssuePrPage() {
         base_sha: selectedRepo.base_sha,
         installation_id: selectedRepo.repo.installation_id,
         request_text: requestText.trim(),
+        additional_context: additionalContext.trim() || undefined,
         title: title.trim() || undefined,
         acceptance_criteria: criteria,
-        idempotency_key: idempotencyKeyRef.current || undefined,
+        idempotency_key: idempotencyKeyRef.current,
       });
       setRunState(res.run);
+      rotateIdempotencyKey();
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to start verification run');
     } finally {
@@ -306,8 +297,20 @@ export function IssuePrPage() {
       setPrResult(res);
       const updated = await defaultClient.getIssuePrRun(runState.run_id);
       setRunState(updated);
+      try {
+        const chk = await defaultClient.getIssuePrChecks(runState.run_id);
+        setCiChecks({ status: chk.status, total_count: chk.total_count });
+      } catch {
+        // Checks optional
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to open draft PR');
+      try {
+        const refreshed = await defaultClient.getIssuePrRun(runState.run_id);
+        setRunState(refreshed);
+      } catch {
+        // Keep existing runState if refresh fails
+      }
     } finally {
       setBusyAction(null);
     }
@@ -316,18 +319,29 @@ export function IssuePrPage() {
   const handleLogout = async () => {
     repoAbortRef.current?.abort();
     fetchGenerationRef.current += 1;
+    rotateIdempotencyKey();
     setRepos([]);
     setRepoStatus('idle');
     setRepoDiagnostic(null);
     setRepoError(null);
     setSelectedKey('');
     setSelectedRepo(null);
+    setTitle('');
+    setRequestText('');
+    setAdditionalContext('');
     setCriteria([]);
     setRunState(null);
     setPrResult(null);
-    await defaultClient.logoutGitHub();
-    const s = await defaultClient.getGitHubSession();
-    setSession(s);
+    setCiChecks(null);
+    setErrorMsg(null);
+    try {
+      await defaultClient.logoutGitHub();
+      const s = await defaultClient.getGitHubSession();
+      setSession(s);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to sign out');
+      setSession((prev) => (prev ? { ...prev, authenticated: false, user: null } : prev));
+    }
   };
 
   return (
@@ -468,8 +482,15 @@ export function IssuePrPage() {
                   </div>
                   <div>
                     <span className="text-muted-foreground">Test Setup:</span>{' '}
-                    <Badge variant={selectedRepo.test_setup_ok ? 'default' : 'destructive'} className="text-[10px]">
-                      {selectedRepo.test_setup_ok ? 'Ready' : 'Missing'}
+                    <Badge
+                      variant={selectedRepo.test_setup_status === 'missing' ? 'destructive' : 'outline'}
+                      className="text-[10px]"
+                    >
+                      {selectedRepo.test_setup_status === 'missing'
+                        ? 'Missing'
+                        : selectedRepo.test_setup_status === 'ready' || selectedRepo.test_setup_ok
+                          ? 'Verified'
+                          : 'Unverified (checked on run)'}
                     </Badge>
                   </div>
                 </div>
@@ -490,7 +511,10 @@ export function IssuePrPage() {
           <Input
             placeholder="Optional short title (e.g., Fix empty delimiter handling in serializer)"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              rotateIdempotencyKey();
+              setTitle(e.target.value);
+            }}
             disabled={!isEligibleSelected}
             className="text-xs"
           />
@@ -499,9 +523,23 @@ export function IssuePrPage() {
             rows={4}
             placeholder="Describe the bug report or feature request..."
             value={requestText}
-            onChange={(e) => setRequestText(e.target.value)}
+            onChange={(e) => {
+              rotateIdempotencyKey();
+              setRequestText(e.target.value);
+            }}
             disabled={!isEligibleSelected}
             className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
+          />
+
+          <Input
+            placeholder="Additional context or missing detail (e.g., deployed backend URL) if requested"
+            value={additionalContext}
+            onChange={(e) => {
+              rotateIdempotencyKey();
+              setAdditionalContext(e.target.value);
+            }}
+            disabled={!isEligibleSelected}
+            className="text-xs"
           />
 
           <div className="flex items-center gap-3">
@@ -567,12 +605,36 @@ export function IssuePrPage() {
               </div>
             </div>
 
+            {runState.investigation && (
+              <div className="flex flex-col gap-1.5 bg-muted/20 p-3 rounded-md border border-border/40 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold">Investigation</span>
+                  <Badge variant="outline" className="text-[10px] font-mono">
+                    {runState.investigation.classification}
+                  </Badge>
+                </div>
+                <p className="text-muted-foreground">{runState.investigation.summary}</p>
+                {runState.investigation.evidence_files.length > 0 && (
+                  <div className="text-[11px] font-mono text-muted-foreground">
+                    Traced: {runState.investigation.evidence_files.join(', ')}
+                  </div>
+                )}
+              </div>
+            )}
+
             {runState.error && (
               <Alert variant="destructive">
                 <AlertTriangle className="size-4" />
                 <AlertTitle>Verification blocked</AlertTitle>
                 <AlertDescription className="text-xs">{runState.error}</AlertDescription>
               </Alert>
+            )}
+
+            {runState.unrelated_baseline_failures && runState.unrelated_baseline_failures.length > 0 && (
+              <div className="text-xs text-muted-foreground">
+                Pre-existing unrelated baseline failures recorded separately:{' '}
+                <code className="font-mono">{runState.unrelated_baseline_failures.length}</code>
+              </div>
             )}
 
             <Table>
@@ -617,6 +679,15 @@ export function IssuePrPage() {
               </div>
             )}
 
+            {runState.before_suite?.diagnostic && (
+              <div className="flex flex-col gap-1.5">
+                <div className="text-xs font-semibold">Baseline Stage Diagnostic</div>
+                <pre className="max-h-48 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-[11px] font-mono">
+                  {runState.before_suite.diagnostic}
+                </pre>
+              </div>
+            )}
+
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-t border-border/30 pt-3">
               <div className="text-xs text-muted-foreground">
                 Destination:{' '}
@@ -642,7 +713,7 @@ export function IssuePrPage() {
                 <AlertTitle className="text-xs font-semibold">
                   Draft PR #{prResult?.number ?? runState.publish_state.pr_number} ready
                 </AlertTitle>
-                <AlertDescription className="text-xs flex items-center gap-2">
+                <AlertDescription className="text-xs flex items-center gap-3">
                   <a
                     href={prResult?.url ?? runState.publish_state.pr_url ?? '#'}
                     target="_blank"
@@ -651,6 +722,11 @@ export function IssuePrPage() {
                   >
                     {prResult?.url ?? runState.publish_state.pr_url} <ExternalLink className="size-3" />
                   </a>
+                  {ciChecks && (
+                    <Badge variant="outline" className="text-[10px] font-mono">
+                      CI checks: {ciChecks.status} ({ciChecks.total_count})
+                    </Badge>
+                  )}
                 </AlertDescription>
               </Alert>
             )}
