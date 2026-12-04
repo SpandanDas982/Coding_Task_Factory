@@ -161,6 +161,13 @@ def run_sandbox_tests(
                     stderr_tail=f"GRADING_TAMPER_DETECTED: Missing expected tests: {sorted(missing)}",
                 )
 
+        if tests is not None and res.exit_code == 0 and not res.tests and not res.actual_test_ids:
+            return SandboxResult(
+                exit_code=1,
+                termination_status="blocked",
+                stderr_tail="GRADING_TAMPER_DETECTED: Zero tests executed or missing JUnit results.",
+            )
+
         if res.exit_code == 0 and res.tests:
             actual_tests = res.tests
             if all(v == "skipped" for v in actual_tests.values()):

@@ -122,9 +122,9 @@ class DockerSandboxBackend:
             'mkdir -p /tmp/out /ctf-out && '
             'if [ -n "$(ls -A /ctf-overlay)" ]; then cp -r /ctf-overlay/. /workspace/ || exit 125; fi; '
             f'({cmd}); _rc=$?; '
-            'if [ ! -f /ctf-out/junit.xml ]; then '
-            'if [ -f /tmp/out/junit.xml ]; then cp /tmp/out/junit.xml /ctf-out/junit.xml; '
-            'elif [ -f /out/junit.xml ]; then cp /out/junit.xml /ctf-out/junit.xml; fi; fi; '
+            'if [ ! -f /ctf-out/junit.xml ] && [ ! -L /ctf-out/junit.xml ]; then '
+            'if [ -f /tmp/out/junit.xml ] && [ ! -L /tmp/out/junit.xml ]; then cp /tmp/out/junit.xml /ctf-out/junit.xml; '
+            'elif [ -f /out/junit.xml ] && [ ! -L /out/junit.xml ]; then cp /out/junit.xml /ctf-out/junit.xml; fi; fi; '
             'exit $_rc'
         )
         docker_cmd = [

@@ -128,6 +128,14 @@ class FailPassGate:
             )
 
         ref_res = run_sandbox_tests(ctx, bundle.reference_patch, bundle.tests)
+        if ref_res.termination_status == "blocked" and "Zero tests executed" in ref_res.stderr_tail:
+            return GateResult(
+                gate=self.name,
+                verdict="fail",
+                reason_code="G1_REFERENCE_FAILED",
+                detail="Reference exited with code 0. No test evidence collected.",
+                attempt_number=ctx.attempt_number,
+            )
         outcome = check_sandbox_outcome(self.name, ref_res, ctx.attempt_number)
         if outcome:
             return outcome

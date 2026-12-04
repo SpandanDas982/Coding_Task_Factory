@@ -90,6 +90,7 @@ class IssuePRRunState(BaseModel):
     base_branch: str
     base_sha: str
     tested_commit_sha: str | None = None
+    tested_patch_hash: str | None = None
     installation_id: int | None = None
     request_text: str
     additional_context: str = ""
@@ -102,7 +103,10 @@ class IssuePRRunState(BaseModel):
     patch_attempts: int = 0
     context_expansions: int = 0
     frozen_test_hashes: dict[str, str] = Field(default_factory=dict)
+    sandbox_ops: int = 0
+    llm_calls: int = 0
     stage_history: list[str] = Field(default_factory=list)
+    stage_timings_s: dict[str, float] = Field(default_factory=dict)
     test_cmd: str = ""
     sandbox_image: str = ""
     before_suite: TestRunEvidence | None = None

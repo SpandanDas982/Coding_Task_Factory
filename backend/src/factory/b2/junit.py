@@ -16,6 +16,7 @@ def parse_junit_xml(xml_text: str) -> dict[str, str]:
     except ET.ParseError as exc:
         raise SandboxInfraError(f"Malformed JUnit XML: {exc}") from exc
 
+    _SEVERITY = {"passed": 0, "skipped": 1, "failed": 2, "error": 3}
     outcomes: dict[str, str] = {}
     for case in root.iter("testcase"):
         classname = case.attrib.get("classname", "").strip()
@@ -23,12 +24,15 @@ def parse_junit_xml(xml_text: str) -> dict[str, str]:
         test_id = f"{classname}::{name}" if classname else name
         if not test_id:
             continue
-        if case.find("failure") is not None:
-            outcomes[test_id] = "failed"
-        elif case.find("error") is not None:
-            outcomes[test_id] = "error"
+        if case.find("error") is not None:
+            status = "error"
+        elif case.find("failure") is not None:
+            status = "failed"
         elif case.find("skipped") is not None:
-            outcomes[test_id] = "skipped"
+            status = "skipped"
         else:
-            outcomes[test_id] = "passed"
+            status = "passed"
+        prev = outcomes.get(test_id)
+        if prev is None or _SEVERITY[status] > _SEVERITY[prev]:
+            outcomes[test_id] = status
     return outcomes

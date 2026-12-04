@@ -26,7 +26,20 @@ def render_evidence_md(run: IssuePRRunState, extra_secrets: list[str] | None = N
         f"- **Base Branch**: `{run.base_branch}`",
         f"- **Base Commit**: `{run.base_sha}`",
         f"- **Tested Commit**: `{run.tested_commit_sha or 'none'}`",
+        f"- **Tested Patch Hash**: `{run.tested_patch_hash or 'none'}`",
+        f"- **Sandbox Image**: `{run.sandbox_image or 'default'}`",
         f"- **Outcome**: `{run.status}` (Publish eligible: `{run.publish_eligible}`)",
+        "",
+        "## Publish Eligibility & Execution Attestation",
+        "",
+        f"- **Publish Eligibility**: `{run.publish_eligible}` — status=`{run.status}`, "
+        f"gates_passed=`{all(g.verdict == 'pass' for g in run.gate_results) and len(run.gate_results) >= 7}`",
+        f"- **repro_attempts**: `{run.repro_attempts}`",
+        f"- **patch_attempts**: `{run.patch_attempts}`",
+        f"- **context_expansions**: `{run.context_expansions}`",
+        f"- **sandbox_ops**: `{run.sandbox_ops}`",
+        f"- **llm_calls**: `{run.llm_calls}`",
+        f"- **Stage History**: `{' -> '.join(run.stage_history) if run.stage_history else 'none'}`",
         "",
         "## Request",
         "",
@@ -37,6 +50,29 @@ def render_evidence_md(run: IssuePRRunState, extra_secrets: list[str] | None = N
     ]
     for ac in run.acceptance_criteria:
         lines.append(f"- **{ac.id}**: {ac.text}")
+
+    if run.investigation is not None:
+        inv = run.investigation
+        lines.extend(
+            [
+                "",
+                "## Investigation",
+                "",
+                f"- **Classification**: `{inv.classification}`",
+                f"- **Summary**: {inv.summary}",
+            ]
+        )
+        if inv.missing_detail:
+            lines.append(f"- **Missing Detail**: {inv.missing_detail}")
+        if inv.evidence_files:
+            lines.append(f"- **Traced Files**: {', '.join(f'`{f}`' for f in inv.evidence_files)}")
+        if inv.details:
+            lines.extend(["", "```text", *inv.details, "```"])
+
+    if run.unrelated_baseline_failures:
+        lines.extend(["", "## Unrelated Baseline Failures (Pre-Existing)", ""])
+        for tid in run.unrelated_baseline_failures[:50]:
+            lines.append(f"- `{tid}`")
 
     lines.extend(
         [
@@ -63,6 +99,11 @@ def render_evidence_md(run: IssuePRRunState, extra_secrets: list[str] | None = N
     else:
         lines.append("| - | - | - | No gates executed |")
 
+    if run.frozen_test_hashes:
+        lines.extend(["", "## Frozen Test Hashes (SHA-256)", ""])
+        for path, digest in sorted(run.frozen_test_hashes.items()):
+            lines.append(f"- `{path}`: `{digest}`")
+
     if run.changed_files:
         lines.extend(["", "## Changed Files", ""])
         for f in run.changed_files:
@@ -83,6 +124,29 @@ def render_evidence_md(run: IssuePRRunState, extra_secrets: list[str] | None = N
 
     if run.error:
         lines.extend(["", "## Blocking Error", "", f"`{run.error}`"])
+
+    diagnostics = [
+        (label, ev)
+        for label, ev in [
+            ("Existing suite (original)", run.before_suite),
+            ("Acceptance tests (original)", run.before_acceptance),
+            ("Acceptance tests (patch)", run.after_acceptance),
+            ("Existing suite (patch)", run.after_suite),
+        ]
+        if ev is not None and ev.diagnostic
+    ]
+    if diagnostics:
+        lines.extend(["", "## Stage Diagnostics", ""])
+        for label, ev in diagnostics:
+            lines.extend(
+                [
+                    f"### {label} (exit={ev.exit_code})",
+                    f"- Command: `{ev.command}`",
+                    "```text",
+                    ev.diagnostic or "",
+                    "```",
+                ]
+            )
 
     raw_md = "\n".join(lines) + "\n"
     return redact_secrets(raw_md, extra_secrets)

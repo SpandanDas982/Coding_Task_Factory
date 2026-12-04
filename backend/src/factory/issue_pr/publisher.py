@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import subprocess
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +18,73 @@ from factory.storage.store import _write_json
 
 _PUBLISH_LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
+
+
+def _hash_commit_files(repo_dir: Path, commit_sha: str, paths: list[str]) -> str:
+    h = hashlib.sha256()
+    for rel in sorted(paths):
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "show", f"{commit_sha}:{rel}"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        content = proc.stdout if proc.returncode == 0 else "__DELETED__"
+        h.update(rel.encode("utf-8"))
+        h.update(content.encode("utf-8", errors="replace"))
+    return h.hexdigest()
+
+
+def _verify_publish_integrity(state: IssuePRRunState, repo_dir: Path) -> None:
+    """Fail closed unless all G1-G7 gates passed and the tested commit matches verified artifacts."""
+    gate_map = {g.gate: g.verdict for g in state.gate_results}
+    required_gates = [f"G{i}" for i in range(1, 8)]
+    missing_or_failed = [g for g in required_gates if gate_map.get(g) != "pass"]
+    if missing_or_failed:
+        raise PublishBlockedError(
+            f"Run {state.run_id} missing passing verification gates: {missing_or_failed}"
+        )
+    if state.before_acceptance is not None and state.before_acceptance.actual != "fail":
+        raise PublishBlockedError(
+            f"Run {state.run_id} did not fail acceptance tests before patch."
+        )
+    if state.after_acceptance is not None and state.after_acceptance.actual != "pass":
+        raise PublishBlockedError(
+            f"Run {state.run_id} did not pass acceptance tests after patch."
+        )
+    if not (repo_dir / ".git").exists():
+        return
+
+    parent_proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-parse", f"{state.tested_commit_sha}^1"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    if parent_proc.returncode != 0 or parent_proc.stdout.strip() != state.base_sha:
+        raise PublishBlockedError(
+            f"Tested commit {state.tested_commit_sha} parent does not match base_sha {state.base_sha}."
+        )
+    diff_proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "diff", "--name-only", state.base_sha, state.tested_commit_sha or ""],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    if diff_proc.returncode != 0:
+        raise PublishBlockedError(f"Failed to inspect commit diff for {state.tested_commit_sha}.")
+    actual_files = sorted(line.strip() for line in diff_proc.stdout.splitlines() if line.strip())
+    expected_files = sorted(state.changed_files)
+    if actual_files != expected_files:
+        raise PublishBlockedError(
+            f"Commit tree mismatch: expected {expected_files}, got {actual_files}."
+        )
+    if state.tested_patch_hash:
+        actual_hash = _hash_commit_files(repo_dir, state.tested_commit_sha or "", actual_files)
+        if actual_hash != state.tested_patch_hash:
+            raise PublishBlockedError(
+                f"Tested patch hash mismatch for commit {state.tested_commit_sha}."
+            )
 
 
 class StaleBaseError(Exception):
@@ -152,6 +221,9 @@ def publish_draft_pr(
             )
             _persist_state(run_dir, state, [user_token])
             raise StaleBaseError(state.error)
+
+        repo_dir = workspace_root / run_id / "repo"
+        _verify_publish_integrity(state, repo_dir)
 
         # 5. Mint installation token (fallback to user_token only if installation_id absent)
         secrets = [user_token]

@@ -331,7 +331,7 @@ def test_double_submission_and_push_success_pr_failure_recovery(tmp_path: Path, 
         sandbox=_PassingSandbox(),
         patch_files={"src/sample/math_ops.py": "def add(a: int, b: int) -> int:\n    return a + b\n\ndef subtract(a: int, b: int) -> int:\n    return a - b\n"},
         acceptance_tests={"tests/test_ac.py": "from sample.math_ops import subtract\n\ndef test_ac1():\n    assert subtract(5, 2) == 3\n"},
-        gate_results_override=[GateResult(gate="G1", verdict="pass"), GateResult(gate="G2", verdict="pass")],
+        gate_results_override=[GateResult(gate=f"G{i}", verdict="pass") for i in range(1, 8)],
     )
     assert state.publish_eligible is True
     assert state.tested_commit_sha is not None

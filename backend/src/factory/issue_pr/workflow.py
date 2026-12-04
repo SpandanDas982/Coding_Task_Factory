@@ -765,6 +765,11 @@ def classify_and_run_verification(
 
     if pre_supplied:
         assert patch_files is not None
+        if _hash_files(tests.files) != frozen_hashes:
+            state = state.model_copy(
+                update={"status": "gate_failed", "error": "Frozen acceptance test hashes modified before patch verification.", "finished_at": _utc_now()}
+            )
+            return _save_run_state(artifacts_dir, state, secrets, stages)
         patch = Patch(files=dict(patch_files))
         patch_attempts = 1
         after_ac_res = overlay_sandbox.run(effective_image, patch, ac_cmd, timeout_s, trusted_tests=Patch(files=tests.files))
@@ -819,6 +824,11 @@ def classify_and_run_verification(
             seen_patch_hashes.add(p_hash)
 
             try:
+                if _hash_files(tests.files) != frozen_hashes:
+                    state = state.model_copy(
+                        update={"status": "gate_failed", "error": "Frozen acceptance test hashes modified before patch verification.", "finished_at": _utc_now()}
+                    )
+                    return _save_run_state(artifacts_dir, state, secrets, stages)
                 after_ac_res = overlay_sandbox.run(effective_image, cand, ac_cmd, timeout_s, trusted_tests=Patch(files=tests.files))
             except BudgetExhaustedError as exc:
                 state = state.model_copy(
@@ -900,6 +910,7 @@ def classify_and_run_verification(
     state = state.model_copy(
         update={
             "tested_commit_sha": tested_sha,
+            "tested_patch_hash": _hash_patch(patch),
             "diff_text": redact_secrets(diff_text, secrets),
             "changed_files": sorted(patch.files.keys()),
             "stage_history": stages,
@@ -975,6 +986,11 @@ def classify_and_run_verification(
             second_solution_fn=_second_solution,
         )
         try:
+            if _hash_files(tests.files) != frozen_hashes:
+                state = state.model_copy(
+                    update={"status": "gate_failed", "error": "Frozen acceptance test hashes modified before gate pipeline.", "finished_at": _utc_now()}
+                )
+                return _save_run_state(artifacts_dir, state, secrets, stages)
             ac_results = ac_pipeline.run(ac_ctx)
         except BudgetExhaustedError as exc:
             state = state.model_copy(
@@ -1011,5 +1027,13 @@ def classify_and_run_verification(
         return _save_run_state(artifacts_dir, state, secrets, stages)
 
     stages.append("gates_passed")
-    state = state.model_copy(update={"status": "passed", "publish_eligible": True, "finished_at": _utc_now()})
+    state = state.model_copy(
+        update={
+            "status": "passed",
+            "publish_eligible": True,
+            "sandbox_ops": int(getattr(sandbox, "ops_used", state.sandbox_ops) or state.sandbox_ops),
+            "llm_calls": int(getattr(llm, "calls_made", state.llm_calls) or state.llm_calls),
+            "finished_at": _utc_now(),
+        }
+    )
     return _save_run_state(artifacts_dir, state, secrets, stages)
