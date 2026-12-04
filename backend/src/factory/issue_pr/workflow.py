@@ -170,7 +170,7 @@ def _to_evidence(
         actual = "fail"
 
     diag_parts = [p.strip() for p in (res.infra_error or "", res.stderr_tail, res.stdout_tail) if p and p.strip()]
-    diagnostic = redact_secrets("\n".join(diag_parts), secrets)[-800:] if (diag_parts and (res.exit_code != 0 or actual != expected)) else None
+    diagnostic = redact_secrets("\n".join(diag_parts), secrets)[-1800:] if (diag_parts and (res.exit_code != 0 or actual != expected)) else None
 
     return TestRunEvidence(
         name=name,
@@ -876,6 +876,7 @@ def classify_and_run_verification(
         seen_patch_hashes: set[str] = set()
         patch_limit = max(1, max_patch_attempts)
         last_patch_err = "Patch failed acceptance tests."
+        prev_patch_err = ""
 
         for attempt in range(1, patch_limit + 1):
             if time.monotonic() - start_s > effective_budget.max_wall_time_s:
@@ -884,8 +885,9 @@ def classify_and_run_verification(
                 )
                 return _save_run_state(artifacts_dir, state, secrets, stages)
             patch_attempts = attempt
+            solver_role = "SOLVER_B" if (attempt == patch_limit and patch_limit >= 2 and prev_patch_err == last_patch_err and attempt > 1) else "SOLVER_A"
             try:
-                cand = SolutionGenerator(llm).generate(idea, spec, snapshot, role="SOLVER_A", feedback=patch_feedback)
+                cand = SolutionGenerator(llm).generate(idea, spec, snapshot, role=solver_role, feedback=patch_feedback)
                 for p in cand.files:
                     validate_relative_path(p, root=repo_dir)
                     if p in frozen_hashes or is_test_or_protected_path(p):
@@ -945,6 +947,7 @@ def classify_and_run_verification(
                 break
 
             failed_ids = [tid for tid, st_val in after_ac_res.tests.items() if st_val != "passed"]
+            prev_patch_err = last_patch_err
             last_patch_err = f"Patch failed acceptance tests ({', '.join(failed_ids[:5]) or 'exit=' + str(after_ac_res.exit_code)})."
             if attempt < patch_limit:
                 if ctx_expansions < max_context_expansions and after_ac_ev.diagnostic:
@@ -962,6 +965,18 @@ def classify_and_run_verification(
                     )
                     ctx_expansions += 1
                     state = state.model_copy(update={"context_expansions": ctx_expansions})
+                    if expanded.editable_files:
+                        new_allowed = list(dict.fromkeys([
+                            *(spec.allowed_paths or []),
+                            *[
+                                p for p in expanded.editable_files
+                                if not is_test_or_protected_path(p) and p not in frozen_hashes
+                            ],
+                        ]))
+                        if len(new_allowed) > len(spec.allowed_paths or []):
+                            spec = spec.model_copy(update={"allowed_paths": new_allowed})
+                            idea = idea.model_copy(update={"target_files": new_allowed})
+                            snapshot = _make_snapshot({k: repo_files.get(k, "") for k in new_allowed}, base_sha)
                     if expanded.context_text:
                         context_feedback = _format_context_feedback(expanded.context_text, additional_context)
                 cand_diff = compute_unified_diff(repo_files, cand.files)[:2000]
