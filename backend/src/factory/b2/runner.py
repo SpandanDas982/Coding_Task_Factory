@@ -19,7 +19,7 @@ from factory.b0.workspace import validate_relative_path
 from factory.b2.junit import parse_junit_xml
 from factory.b2.policy import SandboxPolicy, qualify_policy
 
-_TAIL_CHARS = 4000
+_TAIL_CHARS = 32768
 _MAX_JUNIT_BYTES = 10 * 1024 * 1024
 _MAX_BASE_FILE_BYTES = 10 * 1024 * 1024
 

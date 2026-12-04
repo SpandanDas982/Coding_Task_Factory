@@ -216,6 +216,22 @@ class _IngestorAdapter:
         )
 
 
+def _decode_coverage_idx(b64_line: str) -> str:
+    import base64 as _b64
+    import json as _json
+    import zlib as _zlib
+
+    payload = _json.loads(_zlib.decompress(_b64.b64decode(b64_line)).decode())
+    tests = payload["T"]
+    sets = payload["S"]
+    return _json.dumps({
+        "files": {
+            k: {"contexts": {ln: [tests[i] for i in sets[si]] for ln, si in c.items()}}
+            for k, c in payload["F"].items()
+        }
+    })
+
+
 class _AnalyzerAdapter:
     def __init__(self, analyzer: CodeAnalyzer, sandbox: SandboxRunner, task_type: Literal["A", "B"] = "B") -> None:
         self._analyzer = analyzer
@@ -231,27 +247,19 @@ class _AnalyzerAdapter:
             f">/tmp/pytest_cov.log 2>&1 && "
             f"COVERAGE_FILE=/tmp/.coverage coverage json -o /tmp/cov.json --show-contexts >/dev/null 2>&1 && "
             f"python3 -c \"import base64,json,zlib; d=json.load(open('/tmp/cov.json')); "
-            f"f={{k:{{ln:[t.split('|')[0] for t in ns if t and ('|run' in t or '|' not in t)][:1] for ln,ns in v.get('contexts',{{}}).items() if ns and ns!=['']}} for k,v in d.get('files',{{}}).items() if not k.startswith('tests/')}}; "
+            f"f={{k:{{ln:sorted({{t.split('|')[0] for t in ns if t and ('|run' in t or '|' not in t)}}) for ln,ns in v.get('contexts',{{}}).items() if ns and ns!=['']}} for k,v in d.get('files',{{}}).items() if not k.startswith('tests/')}}; "
             f"T=sorted({{t for c in f.values() for ns in c.values() for t in ns}}); idx={{t:i for i,t in enumerate(T)}}; "
-            f"raw=json.dumps({{'T':T,'F':{{k:{{ln:idx[ns[0]] for ln,ns in c.items() if ns}} for k,c in f.items()}}}}, separators=(',', ':')); "
-            f"print('COV_IDX:' + base64.b64encode(zlib.compress(raw.encode(), 9)).decode())\""
+            f"S=sorted({{tuple(idx[t] for t in ns) for c in f.values() for ns in c.values() if ns}}); s_idx={{s:i for i,s in enumerate(S)}}; "
+            f"F={{k:{{ln:s_idx[tuple(idx[t] for t in ns)] for ln,ns in c.items() if ns}} for k,c in f.items()}}; "
+            f"raw=json.dumps({{'T':T,'S':[list(s) for s in S],'F':F}},separators=(',',':')); "
+            f"print('COV_IDX:'+base64.b64encode(zlib.compress(raw.encode(),9)).decode())\""
         )
         res = self._sandbox.run(repo_spec.image_tag, Patch(files=repo_files), cmd, 120)
         b64_line = next(
             (ln.strip()[8:] for ln in reversed(res.stdout_tail.splitlines()) if ln.strip().startswith("COV_IDX:")),
             "",
         )
-        json_line = ""
-        if b64_line:
-            import base64 as _b64, json as _json, zlib as _zlib
-            payload = _json.loads(_zlib.decompress(_b64.b64decode(b64_line)).decode())
-            T = payload["T"]
-            json_line = _json.dumps({
-                "files": {
-                    k: {"contexts": {ln: [T[i]] for ln, i in c.items()}}
-                    for k, c in payload["F"].items()
-                }
-            })
+        json_line = _decode_coverage_idx(b64_line) if b64_line else ""
         if self._task_type == "A" and (res.exit_code != 0 or not json_line):
             raise RuntimeError(
                 f"Type A coverage collection failed (exit_code={res.exit_code}): "
