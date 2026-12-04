@@ -279,6 +279,9 @@ def resolve_repo_profile(
         if fpath.is_file() and not fpath.is_symlink():
             hasher.update(fname.encode("utf-8"))
             hasher.update(fpath.read_bytes())
+    hasher.update(b"v2-test-deps:")
+    for td in sorted(test_deps):
+        hasher.update(td.encode("utf-8"))
     dep_hash = hasher.hexdigest()[:12]
 
     ac_test_dir = "tests" if chosen == "." else f"{chosen}/tests"

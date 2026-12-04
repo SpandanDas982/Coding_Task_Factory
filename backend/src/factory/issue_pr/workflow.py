@@ -1130,12 +1130,22 @@ def classify_and_run_verification(
 
     gate_map = {g.gate: g.verdict for g in gate_results}
     all_7_pass = len(gate_results) == 7 and all(gate_map.get(f"G{i}") == "pass" for i in range(1, 8))
+    if not all_7_pass:
+        state = state.model_copy(
+            update={
+                "status": "gate_failed",
+                "publish_eligible": False,
+                "error": "Incomplete or non-passing mandatory G1-G7 gate set.",
+                "finished_at": _utc_now(),
+            }
+        )
+        return _save_run_state(artifacts_dir, state, secrets, stages)
     stages.append("gates_passed")
     total_s = round(time.monotonic() - start_s, 4)
     state = state.model_copy(
         update={
             "status": "passed",
-            "publish_eligible": gate_results_override is None and all_7_pass,
+            "publish_eligible": gate_results_override is None,
             "sandbox_ops": int(getattr(sandbox, "op_count", state.sandbox_ops) or state.sandbox_ops),
             "llm_calls": int(getattr(llm, "call_count", state.llm_calls) or state.llm_calls),
             "stage_timings_s": {"total_s": total_s},

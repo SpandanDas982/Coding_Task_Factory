@@ -247,8 +247,13 @@ class NebiusLLMClient:
                     "content": f"Return ONLY valid JSON matching this JSON Schema: {schema_json}",
                 },
             ]
-        remaining_tokens = max(1, self._budgets.max_tokens - self._tokens_used)
-        kwargs: dict[str, Any] = {"model": model, "messages": api_messages, "max_tokens": min(32768, remaining_tokens)}
+        est_in = max(1, (sum(len(str(m.get("content", ""))) for m in api_messages) + (512 if schema is not None else 0)) // 3)
+        if self._tokens_used + est_in >= self._budgets.max_tokens:
+            raise BudgetExhaustedError(
+                f"LLM token budget insufficient for request (used={self._tokens_used}, est_in={est_in}, max={self._budgets.max_tokens})"
+            )
+        remaining_out = max(1, self._budgets.max_tokens - self._tokens_used - est_in)
+        kwargs: dict[str, Any] = {"model": model, "messages": api_messages, "max_tokens": min(32768, remaining_out)}
         if schema is not None:
             kwargs["response_format"] = {"type": "json_object"}
 
@@ -272,11 +277,11 @@ class NebiusLLMClient:
         usage = getattr(resp, "usage", None)
         raw_in = getattr(usage, "prompt_tokens", None) if usage is not None else None
         raw_out = getattr(usage, "completion_tokens", None) if usage is not None else None
-        if isinstance(raw_in, int) and raw_in >= 0 and isinstance(raw_out, int) and raw_out >= 0:
+        if isinstance(raw_in, int) and raw_in > 0 and isinstance(raw_out, int) and raw_out > 0:
             tokens_in, tokens_out = raw_in, raw_out
         else:
-            tokens_in = max(1, sum(len(str(m.get("content", ""))) for m in api_messages) // 4)
-            tokens_out = max(1, len(content) // 4)
+            tokens_in = est_in
+            tokens_out = max(1, len(content) // 3)
 
         idx = self._call_index
         self._record_usage(tokens_in, tokens_out)
