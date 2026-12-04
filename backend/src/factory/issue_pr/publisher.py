@@ -46,18 +46,26 @@ def _verify_publish_integrity(state: IssuePRRunState, repo_dir: Path) -> None:
     gate_map = {g.gate: g.verdict for g in state.gate_results}
     required_gates = [f"G{i}" for i in range(1, 8)]
     missing_or_failed = [g for g in required_gates if gate_map.get(g) != "pass"]
-    if missing_or_failed:
+    if missing_or_failed or len(state.gate_results) != 7:
         raise PublishBlockedError(
-            f"Run {state.run_id} missing passing verification gates: {missing_or_failed}"
+            f"Run {state.run_id} missing passing verification gates: {missing_or_failed or 'duplicate gates'}"
         )
-    if state.before_acceptance is not None and state.before_acceptance.actual != "fail":
+    if state.before_suite is None:
+        raise PublishBlockedError(f"Run {state.run_id} missing original baseline evidence.")
+    if state.before_acceptance is None or state.before_acceptance.actual != "fail":
         raise PublishBlockedError(
             f"Run {state.run_id} did not fail acceptance tests before patch."
         )
-    if state.after_acceptance is not None and state.after_acceptance.actual != "pass":
+    if state.after_acceptance is None or state.after_acceptance.actual != "pass":
         raise PublishBlockedError(
             f"Run {state.run_id} did not pass acceptance tests after patch."
         )
+    if state.after_suite is None:
+        raise PublishBlockedError(f"Run {state.run_id} missing patched regression evidence.")
+    if not state.frozen_test_hashes:
+        raise PublishBlockedError(f"Run {state.run_id} missing frozen_test_hashes.")
+    if "gates_passed" not in state.stage_history:
+        raise PublishBlockedError(f"Run {state.run_id} missing gates_passed in stage_history.")
     if not state.tested_patch_hash:
         raise PublishBlockedError(f"Run {state.run_id} missing tested_patch_hash.")
     if not _FULL_SHA_RE.fullmatch(state.base_sha or "") or not _FULL_SHA_RE.fullmatch(state.tested_commit_sha or ""):

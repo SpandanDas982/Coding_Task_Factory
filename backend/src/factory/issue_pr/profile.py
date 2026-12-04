@@ -50,7 +50,7 @@ class RepoTestProfile:
     sandbox_cpus: float = 2.0
     sandbox_memory_mb: int = 2048
     sandbox_pids_limit: int = 128
-    sandbox_timeout_s: int = 120
+    sandbox_timeout_s: int = 300
     sandbox_env: tuple[tuple[str, str], ...] = ()
     sandbox_ro_files: tuple[tuple[str, str], ...] = ()
 
@@ -276,7 +276,7 @@ def resolve_repo_profile(
     sb_cpus = 2.0
     sb_mem = 2048
     sb_pids = 128
-    sb_timeout = 120
+    sb_timeout = 300
     sb_env: tuple[tuple[str, str], ...] = ()
     sb_ro: tuple[tuple[str, str], ...] = ()
     ctf_prof = repo_dir / ".ctf" / "profile.json"

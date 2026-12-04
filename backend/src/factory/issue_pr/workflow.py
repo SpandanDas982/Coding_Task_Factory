@@ -367,6 +367,19 @@ def _generate_patch_and_tests(
     return idea, spec, snapshot, context_feedback, patch, tests
 
 
+def _resolve_timeout_s(
+    explicit_timeout_s: int | None,
+    profile_timeout_s: int,
+    max_wall_time_s: float,
+    start_s: float,
+) -> int:
+    if explicit_timeout_s is not None and (explicit_timeout_s <= 0 or explicit_timeout_s > 1800):
+        raise ValueError(f"Invalid timeout_s={explicit_timeout_s}; must be between 1 and 1800 seconds.")
+    base = explicit_timeout_s if explicit_timeout_s is not None else max(1, min(1800, profile_timeout_s or 300))
+    remaining = max(1, int(max_wall_time_s - (time.monotonic() - start_s)))
+    return min(base, remaining)
+
+
 def classify_and_run_verification(
     *,
     run_id: str,
@@ -388,7 +401,7 @@ def classify_and_run_verification(
     project_subdir: str | None = None,
     requires_python: str | None = None,
     image_tag: str | None = None,
-    timeout_s: int = 120,
+    timeout_s: int | None = None,
     sandbox: SandboxRunner | None = None,
     llm: LLMClient | None = None,
     patch_files: dict[str, str] | None = None,
@@ -437,8 +450,9 @@ def classify_and_run_verification(
         )
         return _save_run_state(artifacts_dir, state, secrets, stages)
 
+    timings: dict[str, float] = {}
     repo_files = _read_repo_files(str(repo_dir), include_tests=True)
-    if llm is None and os.getenv("NEBIUS_API_KEY", "").strip():
+    if not baseline_only and llm is None and os.getenv("NEBIUS_API_KEY", "").strip():
         cfg = build_factory_config(repo_url, base_sha, task_type="B", tasks=1, budgets=effective_budget)
         llm = NebiusLLMClient(
             model_config=cfg.models,
@@ -446,32 +460,39 @@ def classify_and_run_verification(
             journal_path=artifacts_dir / "runs" / run_id / "llm.jsonl",
         )
 
-    # 0. Investigate before writing code or running tests
-    try:
-        finding = investigate_request(
-            repo_dir,
-            repo_files,
-            request_text,
-            additional_context=additional_context,
-            llm=llm,
-        )
-    except BudgetExhaustedError as exc:
-        state = state.model_copy(
-            update={"status": "budget_exhausted", "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
-        )
-        return _save_run_state(artifacts_dir, state, secrets, stages)
-    stages.append("investigate")
-    state = state.model_copy(update={"investigation": finding})
-    if finding.classification in ("needs_user_input", "config_or_service_issue"):
-        state = state.model_copy(
-            update={
-                "status": finding.classification,
-                "publish_eligible": False,
-                "error": redact_secrets(finding.missing_detail or finding.summary, secrets),
-                "finished_at": _utc_now(),
-            }
-        )
-        return _save_run_state(artifacts_dir, state, secrets, stages)
+    # 0. Investigate before writing code or running tests (skipped in baseline_only mode)
+    if not baseline_only:
+        t0 = time.monotonic()
+        try:
+            finding = investigate_request(
+                repo_dir,
+                repo_files,
+                request_text,
+                additional_context=additional_context,
+                llm=llm,
+            )
+        except BudgetExhaustedError as exc:
+            timings["investigate"] = round(time.monotonic() - t0, 4)
+            timings["total_s"] = round(time.monotonic() - start_s, 4)
+            state = state.model_copy(
+                update={"status": "budget_exhausted", "stage_timings_s": timings, "error": redact_secrets(str(exc), secrets), "finished_at": _utc_now()}
+            )
+            return _save_run_state(artifacts_dir, state, secrets, stages)
+        timings["investigate"] = round(time.monotonic() - t0, 4)
+        stages.append("investigate")
+        state = state.model_copy(update={"investigation": finding})
+        if finding.classification in ("needs_user_input", "config_or_service_issue"):
+            timings["total_s"] = round(time.monotonic() - start_s, 4)
+            state = state.model_copy(
+                update={
+                    "status": finding.classification,
+                    "publish_eligible": False,
+                    "stage_timings_s": timings,
+                    "error": redact_secrets(finding.missing_detail or finding.summary, secrets),
+                    "finished_at": _utc_now(),
+                }
+            )
+            return _save_run_state(artifacts_dir, state, secrets, stages)
 
     try:
         profile = resolve_repo_profile(
@@ -484,6 +505,12 @@ def classify_and_run_verification(
         state = state.model_copy(update={"status": "setup_failed", "error": str(exc), "finished_at": _utc_now()})
         return _save_run_state(artifacts_dir, state, secrets, stages)
     stages.append("qualify_env")
+    try:
+        timeout_s = _resolve_timeout_s(timeout_s, profile.sandbox_timeout_s, effective_budget.max_wall_time_s, start_s)
+    except ValueError as exc:
+        timings["total_s"] = round(time.monotonic() - start_s, 4)
+        state = state.model_copy(update={"status": "setup_failed", "stage_timings_s": timings, "error": str(exc), "finished_at": _utc_now()})
+        return _save_run_state(artifacts_dir, state, secrets, stages)
 
     effective_test_cmd = profile.test_cmd
     effective_image = image_tag or _default_contree_image()
@@ -566,11 +593,16 @@ def classify_and_run_verification(
         return _save_run_state(artifacts_dir, state, secrets)
 
     if baseline_only:
+        timings["baseline"] = round(before_suite_ev.duration_s, 4)
+        timings["total_s"] = round(time.monotonic() - start_s, 4)
         if before_suite_ev.actual != "pass":
             state = state.model_copy(
                 update={
                     "status": "setup_failed",
                     "publish_eligible": False,
+                    "sandbox_ops": int(getattr(sandbox, "op_count", state.sandbox_ops) or state.sandbox_ops),
+                    "llm_calls": int(getattr(llm, "call_count", state.llm_calls) or state.llm_calls),
+                    "stage_timings_s": timings,
                     "error": f"Baseline suite outcome: {before_suite_ev.actual} (exit={before_suite_res.exit_code})",
                     "finished_at": _utc_now(),
                 }
@@ -578,7 +610,14 @@ def classify_and_run_verification(
             return _save_run_state(artifacts_dir, state, secrets, stages)
         stages.append("baseline_verified")
         state = state.model_copy(
-            update={"status": "passed", "publish_eligible": False, "finished_at": _utc_now()}
+            update={
+                "status": "passed",
+                "publish_eligible": False,
+                "sandbox_ops": int(getattr(sandbox, "op_count", state.sandbox_ops) or state.sandbox_ops),
+                "llm_calls": int(getattr(llm, "call_count", state.llm_calls) or state.llm_calls),
+                "stage_timings_s": timings,
+                "finished_at": _utc_now(),
+            }
         )
         return _save_run_state(artifacts_dir, state, secrets, stages)
 
