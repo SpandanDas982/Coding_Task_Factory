@@ -1,0 +1,29 @@
+{
+  "benchmark_version": "p7.3-v1",
+  "task_factory_sha": "71196e15d20636360c3c9fa81e9c76ec49577c7b",
+  "sandbox_image": "ctf-repo-eval:a5c7f30f9070",
+  "budgets_per_case": {
+    "max_llm_calls": 25,
+    "max_total_tokens": 150000,
+    "max_sandbox_ops": 40,
+    "max_wall_time_s": 1800,
+    "max_patch_attempts": 3,
+    "max_repro_attempts": 2,
+    "max_context_expansions": 2
+  },
+  "cases": [
+    {
+      "case_id": "p74-blind-eval-lab-pricing",
+      "repo": "SGOD-pro/ctf-evaluation-lab",
+      "base_sha": "f4e07f124fbb21cb63a15c242c745e5b4c938eba",
+      "issue": "calculate_total applies max_discount_cents as a floor instead of a cap when discount_percent > 0",
+      "expected_outcome": "SOLVED"
+    },
+    {
+      "case_id": "p74-public-tinydb-baseline",
+      "repo": "msiemens/tinydb",
+      "base_sha": "811910ccf6eeb84a76bf5fdd8ce36800737edf22",
+      "expected_outcome": "QUALIFIED_BASELINE_232_PASSED"
+    }
+  ]
+}
