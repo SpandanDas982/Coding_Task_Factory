@@ -66,6 +66,12 @@ def _verify_publish_integrity(state: IssuePRRunState, repo_dir: Path) -> None:
         raise PublishBlockedError(f"Run {state.run_id} missing frozen_test_hashes.")
     if "gates_passed" not in state.stage_history:
         raise PublishBlockedError(f"Run {state.run_id} missing gates_passed in stage_history.")
+    if state.verification_plan is not None:
+        pending_or_failed = [
+            c.check_id for c in state.verification_plan.checks if c.mandatory and c.execution_mode == "deferred_ci" and c.actual != "passed"
+        ]
+        if pending_or_failed:
+            raise PublishBlockedError(f"Run {state.run_id} has incomplete deferred CI checks: {pending_or_failed}")
     if not state.tested_patch_hash:
         raise PublishBlockedError(f"Run {state.run_id} missing tested_patch_hash.")
     if not _FULL_SHA_RE.fullmatch(state.base_sha or "") or not _FULL_SHA_RE.fullmatch(state.tested_commit_sha or ""):

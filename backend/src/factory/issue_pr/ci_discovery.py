@@ -145,7 +145,7 @@ def ingest_ci_result(state: IssuePRRunState, ci_result: CIResultIngest) -> Issue
             update={"status": "ci_verification_failed", "publish_eligible": False, "ci_result": ci_result}
         )
     bad_jobs = [k for k, v in ci_result.job_conclusions.items() if v != "success"]
-    all_ok = not bad_jobs and all(v == "passed" for v in ci_result.test_outcomes.values())
+    all_ok = not bad_jobs and bool(ci_result.test_outcomes) and all(v == "passed" for v in ci_result.test_outcomes.values())
     updated_plan = plan
     if plan is not None:
         new_checks = [
