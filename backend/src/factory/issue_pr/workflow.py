@@ -459,6 +459,18 @@ def classify_and_run_verification(
             budget_config=cfg.budgets,
             journal_path=artifacts_dir / "runs" / run_id / "llm.jsonl",
         )
+    if not baseline_only and not (patch_files is not None and acceptance_tests is not None) and llm is not None:
+        models_cfg = getattr(llm, "_models", None)
+        roles_map = getattr(models_cfg, "roles", None)
+        if isinstance(roles_map, dict):
+            req_roles = ("WRITER", "TEST_WRITER", "SOLVER_A", "SOLVER_B", "JUDGE", "arena_generator", "arena_witness", "spec_judge")
+            missing_roles = [r for r in req_roles if not roles_map.get(r)]
+            if missing_roles:
+                timings["total_s"] = round(time.monotonic() - start_s, 4)
+                state = state.model_copy(
+                    update={"status": "setup_failed", "stage_timings_s": timings, "error": f"Missing model configuration for roles: {missing_roles}", "finished_at": _utc_now()}
+                )
+                return _save_run_state(artifacts_dir, state, secrets, stages)
 
     # 0. Investigate before writing code or running tests (skipped in baseline_only mode)
     if not baseline_only:
@@ -562,7 +574,7 @@ def classify_and_run_verification(
                 sandbox = IsolatedSandboxRunner(
                     backend=DockerSandboxBackend(),
                     policy=sb_policy,
-                    max_ops=60,
+                    max_ops=effective_budget.max_sandbox_ops,
                     base_dir=repo_dir,
                 )
             except FactoryError as exc:
@@ -571,7 +583,7 @@ def classify_and_run_verification(
                 )
                 return _save_run_state(artifacts_dir, state, secrets)
         else:
-            sandbox = IsolatedSandboxRunner(backend=ConTreeSandboxBackend(), max_ops=60)
+            sandbox = IsolatedSandboxRunner(backend=ConTreeSandboxBackend(), max_ops=effective_budget.max_sandbox_ops)
 
     state = state.model_copy(update={"test_cmd": effective_test_cmd, "sandbox_image": effective_image})
     overlay_sandbox = _RepoOverlaySandbox(sandbox)
