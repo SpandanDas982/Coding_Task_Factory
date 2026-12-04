@@ -166,7 +166,10 @@ class RepoIngestor:
         except ValueError as exc:
             raise FactoryError("Resolved repository path escapes workspace_root") from exc
 
-        if not repo_dir.exists():
+        if not (repo_dir / ".git").exists():
+            if repo_dir.exists():
+                import shutil
+                shutil.rmtree(repo_dir, ignore_errors=True)
             repo_dir.parent.mkdir(parents=True, exist_ok=True)
             self._git.clone_and_checkout(url, sha, repo_dir)
 
