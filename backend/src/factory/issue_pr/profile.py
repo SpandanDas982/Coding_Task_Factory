@@ -213,7 +213,18 @@ def resolve_repo_profile(
             raise FactoryError(f"Invalid pyproject.toml in {chosen}: {exc}") from exc
 
     resolved_python = _parse_python_version(sub_dir, pyproject_data, override=requires_python)
-    deps = list((pyproject_data.get("project") or {}).get("dependencies") or [])
+    proj_tbl = pyproject_data.get("project") or {}
+    deps = list(proj_tbl.get("dependencies") or [])
+    opt_deps = proj_tbl.get("optional-dependencies") or {}
+    dep_groups = pyproject_data.get("dependency-groups") or {}
+    test_deps: list[str] = []
+    for grp_name in ("tests", "test"):
+        for item in opt_deps.get(grp_name) or []:
+            if isinstance(item, str):
+                test_deps.append(item)
+        for item in dep_groups.get(grp_name) or []:
+            if isinstance(item, str):
+                test_deps.append(item)
     req_txt = sub_dir / "requirements.txt"
     req_text = ""
     if req_txt.is_file() and not req_txt.is_symlink():
@@ -229,7 +240,7 @@ def resolve_repo_profile(
             "Unsupported Python dependency manager: Poetry/Pipenv detected without [project.dependencies] or requirements.txt."
         )
 
-    has_external_deps = bool(deps) or bool(req_text.strip())
+    has_external_deps = bool(deps) or bool(test_deps) or bool(req_text.strip())
     lockfile: str | None = None
     for lf in ("uv.lock", "poetry.lock", "Pipfile.lock", "requirements.txt"):
         if (sub_dir / lf).is_file() and not (sub_dir / lf).is_symlink():
@@ -427,7 +438,18 @@ def ensure_qualified_docker_image(repo_dir: Path, profile: RepoTestProfile, time
                 data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
             except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as exc:
                 raise FactoryError(f"Invalid pyproject.toml: {exc}") from exc
-            deps = [_validate_pip_requirement(str(d)) for d in (data.get("project") or {}).get("dependencies") or []]
+            proj_tbl = data.get("project") or {}
+            raw_deps = list(proj_tbl.get("dependencies") or [])
+            opt_deps = proj_tbl.get("optional-dependencies") or {}
+            dep_groups = data.get("dependency-groups") or {}
+            for grp_name in ("tests", "test"):
+                for item in opt_deps.get(grp_name) or []:
+                    if isinstance(item, str):
+                        raw_deps.append(item)
+                for item in dep_groups.get(grp_name) or []:
+                    if isinstance(item, str):
+                        raw_deps.append(item)
+            deps = [_validate_pip_requirement(str(d)) for d in raw_deps]
             if deps:
                 (build_dir / "deps.txt").write_text("\n".join(deps) + "\n", encoding="utf-8")
                 install_lines.append("COPY deps.txt /tmp/deps/deps.txt")

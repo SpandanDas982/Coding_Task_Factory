@@ -247,7 +247,8 @@ class NebiusLLMClient:
                     "content": f"Return ONLY valid JSON matching this JSON Schema: {schema_json}",
                 },
             ]
-        kwargs: dict[str, Any] = {"model": model, "messages": api_messages, "max_tokens": 32768}
+        remaining_tokens = max(1, self._budgets.max_tokens - self._tokens_used)
+        kwargs: dict[str, Any] = {"model": model, "messages": api_messages, "max_tokens": min(32768, remaining_tokens)}
         if schema is not None:
             kwargs["response_format"] = {"type": "json_object"}
 
@@ -269,8 +270,13 @@ class NebiusLLMClient:
         self._role_durations[role] = self._role_durations.get(role, 0.0) + call_dur
 
         usage = getattr(resp, "usage", None)
-        tokens_in = int(getattr(usage, "prompt_tokens", 0) or 0)
-        tokens_out = int(getattr(usage, "completion_tokens", 0) or 0)
+        raw_in = getattr(usage, "prompt_tokens", None) if usage is not None else None
+        raw_out = getattr(usage, "completion_tokens", None) if usage is not None else None
+        if isinstance(raw_in, int) and raw_in >= 0 and isinstance(raw_out, int) and raw_out >= 0:
+            tokens_in, tokens_out = raw_in, raw_out
+        else:
+            tokens_in = max(1, sum(len(str(m.get("content", ""))) for m in api_messages) // 4)
+            tokens_out = max(1, len(content) // 4)
 
         idx = self._call_index
         self._record_usage(tokens_in, tokens_out)
