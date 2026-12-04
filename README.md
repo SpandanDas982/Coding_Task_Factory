@@ -1,4 +1,6 @@
-# Coding Task Factory
+# SWYRITH
+
+> **By SWYRA** — *Intelligence, backed by proof.*
 
 Turn a pinned Python repository into executable, adversarially validated coding tasks (Type A restore & Type B feature) with Task Passports, zero-inference deterministic replay, WEAK/STRONG model evaluation, and an Issue-to-Draft-PR workflow.
 

@@ -217,7 +217,7 @@ def generate_evidence_report(
     live_status = "RECORDED" if live_accepted > 0 else "HOLD"
 
     lines: list[str] = [
-        "# Coding Task Factory Evidence Report",
+        "# SWYRITH Evidence Report",
         "",
         f"**Live judging status: {live_status}.** Live accepted: {live_accepted}.",
         "Fixture runs are reported separately and are never counted as live evidence.",

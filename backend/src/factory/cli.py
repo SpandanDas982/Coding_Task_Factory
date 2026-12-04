@@ -224,7 +224,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="factory", description="Coding Task Factory CLI")
+    parser = argparse.ArgumentParser(prog="factory", description="SWYRITH CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def _add_run_args(p: argparse.ArgumentParser) -> None:

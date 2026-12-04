@@ -1,4 +1,6 @@
-# Coding Task Factory
+# SWYRITH
+
+> **By SWYRA** — *Intelligence, backed by proof.*
 
 **Status:** Proposed hackathon baseline | **Revision:** v3 proposal | **Date:** 2026-11-28
 

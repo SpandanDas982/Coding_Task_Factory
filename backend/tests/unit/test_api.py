@@ -37,7 +37,7 @@ def test_list_runs_and_get_run(tmp_path: Path) -> None:
 
     res_dash = client.get("/")
     assert res_dash.status_code == 200
-    assert "Coding Task Factory" in res_dash.text
+    assert "SWYRITH" in res_dash.text
 
     res = client.get("/runs")
     assert res.status_code == 200

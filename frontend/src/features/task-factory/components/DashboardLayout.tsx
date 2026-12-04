@@ -102,7 +102,7 @@ export function DashboardLayout({
               <div className="flex items-center gap-2.5">
                 <span className="h-2.5 w-2.5 bg-secondary rounded-none" aria-hidden="true" />
                 <span className="font-heading text-base font-semibold tracking-tight text-foreground">
-                  Task Factory
+                  SWYRITH
                 </span>
               </div>
             </div>

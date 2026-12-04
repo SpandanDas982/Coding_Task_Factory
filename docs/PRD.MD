@@ -1,4 +1,6 @@
-# PRD: Coding Task Factory
+# PRD: SWYRITH
+
+> **By SWYRA** — *Intelligence, backed by proof.*
 
 **Revision:** v3 proposal | **Status:** proposed, not implemented | **Audience:** hackathon team
 

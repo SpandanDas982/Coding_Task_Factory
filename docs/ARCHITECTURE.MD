@@ -1,4 +1,6 @@
-# Architecture: Coding Task Factory
+# Architecture: SWYRITH
+
+> **By SWYRA** — *Intelligence, backed by proof.*
 
 **Revision:** v3 proposal | **Status:** design for review | **Source:** Build Plan v2, sections 2–16
 

@@ -1,4 +1,6 @@
-# Coding Task Factory — Evidence Report
+# SWYRITH — Evidence Report
+
+> **By SWYRA** — *Intelligence, backed by proof.*
 
 **Final Verdict: HACKATHON_READY (Demo Minimum & Track 1 Core Met; Multi-Repo Stretch Target Deferred)**
 

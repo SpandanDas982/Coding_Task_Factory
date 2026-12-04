@@ -68,7 +68,7 @@ def create_app(store: FileStore | None = None) -> FastAPI:
     artifacts_root = os.environ.get("CTF_ARTIFACTS_DIR", "runs")
     active_store = store or FileStore(artifacts_root)
     job_manager = RunJobManager(active_store)
-    app = FastAPI(title="Coding Task Factory API", version="0.1.0")
+    app = FastAPI(title="SWYRITH API", version="0.1.0")
 
     app.add_middleware(
         CORSMiddleware,
