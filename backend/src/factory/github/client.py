@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -49,6 +49,17 @@ def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
+def _normalize_pem(raw: str) -> str:
+    pem = raw.strip().strip('"').strip("'").replace("\\n", "\n").strip()
+    m = re.match(r"^-----BEGIN ([A-Z0-9 ]+)-----(.+?)-----END \1-----$", pem, re.DOTALL)
+    if not m:
+        return pem
+    label = m.group(1)
+    body = re.sub(r"\s+", "", m.group(2))
+    wrapped = "\n".join(body[i : i + 64] for i in range(0, len(body), 64))
+    return f"-----BEGIN {label}-----\n{wrapped}\n-----END {label}-----\n"
+
+
 @dataclass(frozen=True)
 class GitHubAppConfig:
     """Server-side GitHub App configuration loaded from environment variables."""
@@ -63,15 +74,20 @@ class GitHubAppConfig:
 
     @classmethod
     def from_env(cls) -> GitHubAppConfig:
-        pem = os.getenv("GITHUB_PRIVATE_KEY", "").replace("\\n", "\n").strip()
+        pem = os.getenv("GITHUB_PRIVATE_KEY", "")
         pem_path = os.getenv("GITHUB_PRIVATE_KEY_PATH", "").strip()
-        if not pem and pem_path and Path(pem_path).is_file():
-            pem = Path(pem_path).read_text(encoding="utf-8").strip()
+        if not pem.strip() and pem_path:
+            try:
+                p = Path(pem_path)
+                if p.is_file() and not p.is_symlink():
+                    pem = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                pem = ""
         return cls(
             app_id=os.getenv("GITHUB_APP_ID", "").strip(),
             client_id=os.getenv("GITHUB_CLIENT_ID", "").strip(),
             client_secret=os.getenv("GITHUB_CLIENT_SECRET", "").strip(),
-            private_key_pem=pem,
+            private_key_pem=_normalize_pem(pem),
             oauth_redirect_uri=os.getenv("GITHUB_OAUTH_REDIRECT_URI", "").strip(),
         )
 
@@ -103,26 +119,36 @@ class _SessionRecord:
 class GitHubSessionStore:
     """Thread-safe server-side store for GitHub OAuth user sessions (tokens never leave server)."""
 
+    _SESSION_TTL_S = 8 * 3600
+    _MAX_SESSIONS = 256
+    _MAX_STATES = 1024
+
     def __init__(self, secret: str | None = None) -> None:
         self._secret = (secret or os.getenv("GITHUB_SESSION_SECRET", "") or secrets.token_hex(32)).encode("utf-8")
         self._lock = threading.Lock()
         self._sessions: dict[str, _SessionRecord] = {}
-        self._oauth_states: dict[str, float] = {}
+        self._oauth_states: dict[str, tuple[float, str]] = {}
 
-    def issue_oauth_state(self) -> str:
+    def issue_oauth_state(self, redirect_uri: str = "") -> str:
         state = secrets.token_urlsafe(24)
         with self._lock:
             now = time.time()
-            self._oauth_states = {k: v for k, v in self._oauth_states.items() if now - v < 600}
-            self._oauth_states[state] = now
+            self._oauth_states = {k: v for k, v in self._oauth_states.items() if now - v[0] < 600}
+            if len(self._oauth_states) >= self._MAX_STATES:
+                oldest = next(iter(self._oauth_states))
+                self._oauth_states.pop(oldest, None)
+            self._oauth_states[state] = (now, redirect_uri)
         return state
 
-    def consume_oauth_state(self, state: str) -> bool:
+    def consume_oauth_state(self, state: str) -> str | None:
         with self._lock:
-            ts = self._oauth_states.pop(state, None)
-            if ts is None:
-                return False
-            return (time.time() - ts) < 600
+            entry = self._oauth_states.pop(state, None)
+            if entry is None:
+                return None
+            ts, redirect_uri = entry
+            if (time.time() - ts) >= 600:
+                return None
+            return redirect_uri
 
     def _sign(self, raw_id: str) -> str:
         sig = hmac.new(self._secret, raw_id.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -140,12 +166,19 @@ class GitHubSessionStore:
     def create_session(self, user: GitHubUser, user_token: str) -> str:
         raw_id = secrets.token_urlsafe(24)
         signed = self._sign(raw_id)
+        now = time.time()
         with self._lock:
+            self._sessions = {
+                k: v for k, v in self._sessions.items() if (now - v.created_at) < self._SESSION_TTL_S
+            }
+            if len(self._sessions) >= self._MAX_SESSIONS:
+                oldest = next(iter(self._sessions))
+                self._sessions.pop(oldest, None)
             self._sessions[raw_id] = _SessionRecord(
                 session_id=raw_id,
                 user=user,
                 user_token=user_token,
-                created_at=time.time(),
+                created_at=now,
             )
         return signed
 
@@ -155,9 +188,13 @@ class GitHubSessionStore:
         raw_id = self._verify(cookie_value)
         if not raw_id:
             return None
+        now = time.time()
         with self._lock:
             rec = self._sessions.get(raw_id)
             if rec is None:
+                return None
+            if (now - rec.created_at) >= self._SESSION_TTL_S:
+                self._sessions.pop(raw_id, None)
                 return None
             return rec.user, rec.user_token
 
@@ -176,7 +213,18 @@ class GitHubAppClient:
 
     def __init__(self, config: GitHubAppConfig | None = None, http_client: httpx.Client | None = None) -> None:
         self._config = config or GitHubAppConfig.from_env()
+        self._owns_http = http_client is None
         self._http = http_client or httpx.Client(timeout=15.0)
+
+    def close(self) -> None:
+        if self._owns_http:
+            self._http.close()
+
+    def __enter__(self) -> GitHubAppClient:
+        return self
+
+    def __exit__(self, *_args: Any) -> None:
+        self.close()
 
     @property
     def config(self) -> GitHubAppConfig:
@@ -214,7 +262,7 @@ class GitHubAppClient:
                 timeout=10,
             )
             sig = _b64url(proc.stdout)
-        except subprocess.CalledProcessError as exc:
+        except (OSError, subprocess.SubprocessError) as exc:
             raise RuntimeError("Failed to sign GitHub App JWT with private key") from exc
         finally:
             try:
@@ -386,8 +434,11 @@ class GitHubAppClient:
                 raise PermissionError(f"Cannot access repository {o}/{r} (HTTP {repo_resp.status_code})")
             repo_resp.raise_for_status()
             branch = repo_resp.json().get("default_branch", "main")
+        if not branch or branch.startswith("-") or ".." in branch or any(ord(c) < 32 for c in branch):
+            raise ValueError("Invalid branch name")
+        encoded_branch = quote(branch, safe="")
         br_resp = self._http.get(
-            f"{self._config.api_base_url}/repos/{o}/{r}/branches/{branch}",
+            f"{self._config.api_base_url}/repos/{o}/{r}/branches/{encoded_branch}",
             headers=self._headers(user_token),
         )
         if br_resp.status_code in (401, 403, 404):
@@ -469,12 +520,36 @@ class GitHubAppClient:
             verified_diff=True,
         )
 
-    def get_pr_files(self, token: str, owner: str, repo: str, pr_number: int) -> list[str]:
+    def get_commit_checks(self, token: str, owner: str, repo: str, head_sha: str) -> dict[str, Any]:
+        """Query GitHub check-runs for the exact PR head SHA."""
         o, r = _validate_owner_repo(owner, repo)
         resp = self._http.get(
-            f"{self._config.api_base_url}/repos/{o}/{r}/pulls/{pr_number}/files",
+            f"{self._config.api_base_url}/repos/{o}/{r}/commits/{head_sha}/check-runs",
             headers=self._headers(token),
-            params={"per_page": 100},
+            params={"per_page": 50},
         )
+        if resp.status_code in (401, 403, 404):
+            return {"status": "unavailable", "head_sha": head_sha, "total_count": 0, "check_runs": []}
         resp.raise_for_status()
-        return sorted(str(f["filename"]) for f in resp.json())
+        runs = resp.json().get("check_runs", [])
+        if not runs:
+            return {"status": "unavailable", "head_sha": head_sha, "total_count": 0, "check_runs": []}
+        conclusions = [str(cr.get("conclusion") or "") for cr in runs]
+        statuses = [str(cr.get("status") or "") for cr in runs]
+        if any(s != "completed" for s in statuses):
+            overall = "pending"
+        elif any(c in ("failure", "timed_out", "cancelled", "action_required") for c in conclusions):
+            overall = "failed"
+        elif all(c in ("success", "neutral", "skipped") for c in conclusions):
+            overall = "passed"
+        else:
+            overall = "pending"
+        return {
+            "status": overall,
+            "head_sha": head_sha,
+            "total_count": len(runs),
+            "check_runs": [
+                {"name": cr.get("name"), "status": cr.get("status"), "conclusion": cr.get("conclusion")}
+                for cr in runs
+            ],
+        }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -60,8 +61,9 @@ class SelectedRepoInfo(BaseModel):
     repo: AuthorizedRepo
     base_branch: str
     base_sha: str
-    test_setup_ok: bool
-    test_cmd: str
+    test_setup_ok: bool = False
+    test_setup_status: Literal["unverified", "ready", "missing"] = "unverified"
+    test_cmd: str = ""
     setup_error: str | None = None
 
 
