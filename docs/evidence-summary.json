@@ -1,0 +1,662 @@
+{
+  "runs": {
+    "final-track1-type-a-v8": {
+      "summary": {
+        "run_id": "final-track1-type-a-v8",
+        "proposed": 2,
+        "accepted": 1,
+        "rejected": 1,
+        "errored": 0,
+        "blocked": false,
+        "sandbox_ops_used": 18,
+        "tokens_used": 91577,
+        "provider_time_s": 647.2353,
+        "wall_time_s": 1388.709,
+        "errors": []
+      },
+      "tasks": {
+        "task-001": {
+          "accepted": false,
+          "gates": [
+            {
+              "gate": "G1",
+              "verdict": "fail",
+              "reason_code": "G1_REFERENCE_FAILED"
+            }
+          ],
+          "arena_outcomes": {},
+          "arena_repair_attempt": 0,
+          "eval": [],
+          "content_hash": "79a2fda596c4a251728750a9da5149b6f0cbba5977e47d1ced44aa1770dbb5ac",
+          "artifact_hashes": {
+            "eval.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gates.json": "9774e81ee8234f44a616974b833e76480ef1805ded833462801f318be2518638",
+            "hidden_tests/tests/test_generated.py": "d95efed9005db185160c87d94270ef99ddfc5eb9308daa09e7b788ba1f8bd3a5",
+            "reference_files/tinydb/queries.py": "32030e31535e6915fa3bd903716456bc109679746304aa28cf00bcff15327830",
+            "spec.md": "75beb9035d0c39a77015e676147e4a4896688b02242d81c504917c6f3fc4ee55",
+            "stub_files/tinydb/queries.py": "35670df57bd578377f9f65536f51c53bab6560aa8de39ac7cfc6858eda943e5b",
+            "task.json": "17ab4ddaa9890a60ded9fde07a9a725fa2922c2c6df6d470132a3681ba51c0f7"
+          }
+        },
+        "task-002": {
+          "accepted": true,
+          "gates": [
+            {
+              "gate": "G1",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G2",
+              "verdict": "skip",
+              "reason_code": "G2_SKIP_TYPE_A"
+            },
+            {
+              "gate": "G3",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G4",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G5",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G6",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G7",
+              "verdict": "pass",
+              "reason_code": ""
+            }
+          ],
+          "arena_outcomes": {
+            "2716e0c1f4997ed7": "invalid",
+            "2dd99fa1ecfa53fa": "invalid",
+            "90ffbab84530af87": "invalid"
+          },
+          "arena_repair_attempt": 0,
+          "eval": [
+            {
+              "role": "WEAK",
+              "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 2149
+            },
+            {
+              "role": "STRONG",
+              "model": "MiniMaxAI/MiniMax-M3.1-Flash",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 1602
+            }
+          ],
+          "content_hash": "d03252906fcfd15005bf29376c61889825ee6c5d915c46052d151afced862c82",
+          "artifact_hashes": {
+            "arena.json": "d377ee6093a91e7238fc15694d5ca22c9d2071892da9337fbab123a1be29edd5",
+            "eval.json": "28b91a0c71cab90ee133a2b8541edaca48002027a765ae46c77e0e5d203f96e1",
+            "gates.json": "2ab4c655f48f0837a5f382cbc7e6d84ae02a9be67630e208d502bac56171c59e",
+            "hidden_tests/tests/test_lrucache_set.py": "68f8214afaa4d274a442e52068eb4734e5aa5278a2e9b523c95e682a99addd65",
+            "reference_files/tinydb/utils.py": "f36c561496bcc5d331ca031ad24ca5c75e3dd728570203f7501d2cb2fe9a2a76",
+            "second_files/tinydb/utils.py": "70cf9f3992b18233488a6ade0741845561730eba873f3b60b4cd55df78ab0393",
+            "spec.md": "85920b942972205c88a86a219fe64ae889c9eceabb50f53838e6aa3573b04fe4",
+            "stub_files/tinydb/utils.py": "883dffe016ea8935c7d5c44c6394f5a89a337381fceb7ad786f981d97e06d188",
+            "task.json": "8d9117f3fa3869aec7c6c8a8fe1f9b0bf61cca315d7cbfa771ee5fba14302f9b"
+          }
+        }
+      }
+    },
+    "final-track1-type-a-v8-revalidated-2": {
+      "summary": {
+        "run_id": "final-track1-type-a-v8-revalidated-2",
+        "proposed": 2,
+        "accepted": 0,
+        "rejected": 0,
+        "errored": 1,
+        "blocked": true,
+        "sandbox_ops_used": 4,
+        "tokens_used": 0,
+        "provider_time_s": 0.0,
+        "wall_time_s": 168.186,
+        "errors": [
+          "task-001: ReplayMismatchError: Replay request_hash mismatch at 0: expected aa2cd07646be0ea39ef4047a95e45c73bbf11e547568a11b51f4589a7b63575e, got a211d412da952d1bed9840e4a1179dd009f6178374a44516528eaf426391a3fd"
+        ]
+      },
+      "tasks": {
+        "task-001": {
+          "accepted": false,
+          "gates": [],
+          "arena_outcomes": {},
+          "arena_repair_attempt": 0,
+          "eval": [],
+          "content_hash": "0f0f8116e40bf39de101fb414fbf3bbc3f085d9013336f1b8465e27aa5e172ba",
+          "artifact_hashes": {
+            "eval.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gates.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "task.json": "38d128667ce0b3b22a4616d76fee153914215854bd6f1f4c1325c57115bb3195"
+          }
+        }
+      }
+    },
+    "final-track1-type-a-v9": {
+      "summary": {
+        "run_id": "final-track1-type-a-v9",
+        "proposed": 2,
+        "accepted": 2,
+        "rejected": 0,
+        "errored": 0,
+        "blocked": false,
+        "sandbox_ops_used": 21,
+        "tokens_used": 161725,
+        "provider_time_s": 658.9288,
+        "wall_time_s": 1045.2938,
+        "errors": []
+      },
+      "tasks": {
+        "task-001": {
+          "accepted": true,
+          "gates": [
+            {
+              "gate": "G1",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G2",
+              "verdict": "skip",
+              "reason_code": "G2_SKIP_TYPE_A"
+            },
+            {
+              "gate": "G3",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G4",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G5",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G6",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G7",
+              "verdict": "pass",
+              "reason_code": ""
+            }
+          ],
+          "arena_outcomes": {
+            "2394b0c388799356": "killed",
+            "816715d245618d76": "invalid",
+            "a188750888790c12": "invalid"
+          },
+          "arena_repair_attempt": 0,
+          "eval": [
+            {
+              "role": "WEAK",
+              "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 1662
+            },
+            {
+              "role": "STRONG",
+              "model": "MiniMaxAI/MiniMax-M3.1-Flash",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 4765
+            }
+          ],
+          "content_hash": "54919e11d0353a3fbf331a38168de7e3380d5cd837301498806cc4e26befeb8f",
+          "artifact_hashes": {
+            "arena.json": "42b073a4939fa00247e60270243fa5514d2d966c814f731c468792d184af85a4",
+            "eval.json": "43ecb846315198b6ecd4712bc08afa6ce5617c02bba5ef46f0805dd702eedd1d",
+            "gates.json": "08baa64ce8ef43ca72d578a0adb99cbe66bdcda797ae5b98bba2babc7302dc85",
+            "hidden_tests/tests/test_generated.py": "a8a9e9c150a93b460fa641ddf11f8038a08f2a34dd9dda66b7923f004b881c47",
+            "reference_files/tinydb/queries.py": "32030e31535e6915fa3bd903716456bc109679746304aa28cf00bcff15327830",
+            "second_files/tinydb/queries.py": "e34744552c84df0c469aa4997e0ef1d69414d0ebc7a48f44bd94049a024713a5",
+            "spec.md": "7495cbe453ae41b3563fd8e6e37118f50c788afb5c7fcca5c3a712152eb1dff5",
+            "stub_files/tinydb/queries.py": "35670df57bd578377f9f65536f51c53bab6560aa8de39ac7cfc6858eda943e5b",
+            "task.json": "2704f5a382cd0fe181e76400592959c15cdb47a3a694441cda8571513221ee02"
+          }
+        },
+        "task-002": {
+          "accepted": true,
+          "gates": [
+            {
+              "gate": "G1",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G2",
+              "verdict": "skip",
+              "reason_code": "G2_SKIP_TYPE_A"
+            },
+            {
+              "gate": "G3",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G4",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G5",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G6",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G7",
+              "verdict": "pass",
+              "reason_code": ""
+            }
+          ],
+          "arena_outcomes": {
+            "1c42923fd304285b": "invalid",
+            "2668016d87e7b4f8": "invalid",
+            "b22126d63cfeca55": "invalid"
+          },
+          "arena_repair_attempt": 0,
+          "eval": [
+            {
+              "role": "WEAK",
+              "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 2177
+            },
+            {
+              "role": "STRONG",
+              "model": "MiniMaxAI/MiniMax-M3.1-Flash",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 1711
+            }
+          ],
+          "content_hash": "2235bd3c387a2f929063b69468822d6da8edc2527e91dab82555f45aa9d9118d",
+          "artifact_hashes": {
+            "arena.json": "2f6279672855b561eeef9b6b262cc60d3c6187631aa9986bcf103f91004d2da6",
+            "eval.json": "32dd61c04830f77935e7e619be106b92fe50b20c2903630202ab33c7b844d348",
+            "gates.json": "387066a32c57637c7d2e10f49228802b46b8316e2b8011120a007df0c1ab8302",
+            "hidden_tests/tests/test_lru_cache_getitem.py": "5a6c0a045c5bc8cf22a97d7233e2bff5273de2eeff436b07af697977448ea895",
+            "reference_files/tinydb/utils.py": "f36c561496bcc5d331ca031ad24ca5c75e3dd728570203f7501d2cb2fe9a2a76",
+            "second_files/tinydb/utils.py": "25eb07befa3d9908afa4d8fbf7a1b90a85ed1493f53ad711b6f2307e04f4b379",
+            "spec.md": "324e9646b51fd701006335c63612768a62813a4f2aea886fa3dbef3de7c5d804",
+            "stub_files/tinydb/utils.py": "6a70e09abf3331ad2286852184a1ce4fe401f9e685885bdba4865715ee6b519d",
+            "task.json": "a082deba1d1cdb31d9d4337e3ea9cb2d05056263b2e4a0b7ccbbd7bc8c4034e4"
+          }
+        }
+      }
+    },
+    "final-track1-type-a-v9-replay": {
+      "summary": {
+        "run_id": "final-track1-type-a-v9-replay",
+        "proposed": 2,
+        "accepted": 2,
+        "rejected": 0,
+        "errored": 0,
+        "blocked": false,
+        "sandbox_ops_used": 21,
+        "tokens_used": 161725,
+        "provider_time_s": 0.0,
+        "wall_time_s": 378.4798,
+        "errors": []
+      },
+      "tasks": {
+        "task-001": {
+          "accepted": true,
+          "gates": [
+            {
+              "gate": "G1",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G2",
+              "verdict": "skip",
+              "reason_code": "G2_SKIP_TYPE_A"
+            },
+            {
+              "gate": "G3",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G4",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G5",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G6",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G7",
+              "verdict": "pass",
+              "reason_code": ""
+            }
+          ],
+          "arena_outcomes": {
+            "2394b0c388799356": "killed",
+            "816715d245618d76": "invalid",
+            "a188750888790c12": "invalid"
+          },
+          "arena_repair_attempt": 0,
+          "eval": [
+            {
+              "role": "WEAK",
+              "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 1662
+            },
+            {
+              "role": "STRONG",
+              "model": "MiniMaxAI/MiniMax-M3.1-Flash",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 4765
+            }
+          ],
+          "content_hash": "54919e11d0353a3fbf331a38168de7e3380d5cd837301498806cc4e26befeb8f",
+          "artifact_hashes": {
+            "arena.json": "42b073a4939fa00247e60270243fa5514d2d966c814f731c468792d184af85a4",
+            "eval.json": "e849e6fa4704ea1fe146b9b72af35cef43e681ca199c05d92f9bc1b1fcd19f4b",
+            "gates.json": "08baa64ce8ef43ca72d578a0adb99cbe66bdcda797ae5b98bba2babc7302dc85",
+            "hidden_tests/tests/test_generated.py": "a8a9e9c150a93b460fa641ddf11f8038a08f2a34dd9dda66b7923f004b881c47",
+            "reference_files/tinydb/queries.py": "32030e31535e6915fa3bd903716456bc109679746304aa28cf00bcff15327830",
+            "second_files/tinydb/queries.py": "e34744552c84df0c469aa4997e0ef1d69414d0ebc7a48f44bd94049a024713a5",
+            "spec.md": "7495cbe453ae41b3563fd8e6e37118f50c788afb5c7fcca5c3a712152eb1dff5",
+            "stub_files/tinydb/queries.py": "35670df57bd578377f9f65536f51c53bab6560aa8de39ac7cfc6858eda943e5b",
+            "task.json": "22c65c7a776908d23f34429c28a6d5002729054795bb1abcdc9e91e03dd41476"
+          }
+        },
+        "task-002": {
+          "accepted": true,
+          "gates": [
+            {
+              "gate": "G1",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G2",
+              "verdict": "skip",
+              "reason_code": "G2_SKIP_TYPE_A"
+            },
+            {
+              "gate": "G3",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G4",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G5",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G6",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G7",
+              "verdict": "pass",
+              "reason_code": ""
+            }
+          ],
+          "arena_outcomes": {
+            "1c42923fd304285b": "invalid",
+            "2668016d87e7b4f8": "invalid",
+            "b22126d63cfeca55": "invalid"
+          },
+          "arena_repair_attempt": 0,
+          "eval": [
+            {
+              "role": "WEAK",
+              "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 2177
+            },
+            {
+              "role": "STRONG",
+              "model": "MiniMaxAI/MiniMax-M3.1-Flash",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 1711
+            }
+          ],
+          "content_hash": "2235bd3c387a2f929063b69468822d6da8edc2527e91dab82555f45aa9d9118d",
+          "artifact_hashes": {
+            "arena.json": "2f6279672855b561eeef9b6b262cc60d3c6187631aa9986bcf103f91004d2da6",
+            "eval.json": "4a4cc3ad31cc196fc655ce59ecbe370024a25b44cd11b813304334d93675cceb",
+            "gates.json": "387066a32c57637c7d2e10f49228802b46b8316e2b8011120a007df0c1ab8302",
+            "hidden_tests/tests/test_lru_cache_getitem.py": "5a6c0a045c5bc8cf22a97d7233e2bff5273de2eeff436b07af697977448ea895",
+            "reference_files/tinydb/utils.py": "f36c561496bcc5d331ca031ad24ca5c75e3dd728570203f7501d2cb2fe9a2a76",
+            "second_files/tinydb/utils.py": "25eb07befa3d9908afa4d8fbf7a1b90a85ed1493f53ad711b6f2307e04f4b379",
+            "spec.md": "324e9646b51fd701006335c63612768a62813a4f2aea886fa3dbef3de7c5d804",
+            "stub_files/tinydb/utils.py": "6a70e09abf3331ad2286852184a1ce4fe401f9e685885bdba4865715ee6b519d",
+            "task.json": "424475f8acc14e471d590f249913bad39da522e02e0cbfde5e7d67b9b080bb00"
+          }
+        }
+      }
+    },
+    "final-track1-type-b-v2": {
+      "summary": {
+        "run_id": "final-track1-type-b-v2",
+        "proposed": 1,
+        "accepted": 1,
+        "rejected": 0,
+        "errored": 0,
+        "blocked": false,
+        "sandbox_ops_used": 13,
+        "tokens_used": 49424,
+        "provider_time_s": 308.0141,
+        "wall_time_s": 1003.654,
+        "errors": []
+      },
+      "tasks": {
+        "task-001": {
+          "accepted": true,
+          "gates": [
+            {
+              "gate": "G1",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G2",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G3",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G4",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G5",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G6",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G7",
+              "verdict": "pass",
+              "reason_code": ""
+            }
+          ],
+          "arena_outcomes": {
+            "15a4d63981c3a2e0": "invalid",
+            "2e50a3e22d926b49": "invalid",
+            "fe14a4b00fb2f52b": "invalid"
+          },
+          "arena_repair_attempt": 0,
+          "eval": [
+            {
+              "role": "WEAK",
+              "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 1252
+            },
+            {
+              "role": "STRONG",
+              "model": "MiniMaxAI/MiniMax-M3.1-Flash",
+              "resolved": true,
+              "status": "completed",
+              "tokens": 2824
+            }
+          ],
+          "content_hash": "45b41ad2af94139f78197517c23af24b6f9027a8a79a7d40b16a748f063338b3",
+          "artifact_hashes": {
+            "arena.json": "e7811927d8c58aa613b64d52cd6ac9368603fd0cb91b884f54bd9cb443b67d31",
+            "eval.json": "6dc7e2f73693d1e860b189608d9161ba248cb3625011e8c23153ff88e9933801",
+            "gates.json": "d4120e9aa9729839ca43cf4cbf4f90ecdb453abd8046a8a8eff036fc97fb2c29",
+            "hidden_tests/tests/test_memorystorage_clear.py": "0e7dbe22691f5805b49a712fdad597f68b840c760e646a0ef1c8633f185fbc33",
+            "reference_files/tinydb/storages.py": "bb65033ae651f4b80a1bcc8fca4e11c30c4e307f9e9a090045a98791f5fa6e24",
+            "second_files/tinydb/storages.py": "fd03e8b8efdb8819a6f012dd2f0cb2b321a93ff733c78710759803254d2fa322",
+            "spec.md": "bfaf524afc40397d19d9f550ad51f9f2e3813685cef477c713df134104206ce4",
+            "stub_files/tinydb/storages.py": "50d449fc939a8608d51266ef517958c373a63a4c724cbe8bc8f4ce520ad87584",
+            "task.json": "0ee4762ddda75c1a80bf1fadac7f2563d58f5f43b5107c3cbcaeeea815caf227"
+          }
+        }
+      }
+    },
+    "final-track1-type-b-v2-replay": {
+      "summary": {
+        "run_id": "final-track1-type-b-v2-replay",
+        "proposed": 1,
+        "accepted": 1,
+        "rejected": 0,
+        "errored": 0,
+        "blocked": false,
+        "sandbox_ops_used": 13,
+        "tokens_used": 49424,
+        "provider_time_s": 0.0,
+        "wall_time_s": 722.0431,
+        "errors": []
+      },
+      "tasks": {
+        "task-001": {
+          "accepted": true,
+          "gates": [
+            {
+              "gate": "G1",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G2",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G3",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G4",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G5",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G6",
+              "verdict": "pass",
+              "reason_code": ""
+            },
+            {
+              "gate": "G7",
+              "verdict": "pass",
+              "reason_code": ""
+            }
+          ],
+          "arena_outcomes": {
+            "15a4d63981c3a2e0": "invalid",
+            "2e50a3e22d926b49": "invalid",
+            "fe14a4b00fb2f52b": "invalid"
+          },
+          "arena_repair_attempt": 0,
+          "eval": [
+            {
+              "role": "WEAK",
+              "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+              "resolved": false,
+              "status": "completed",
+              "tokens": 1252
+            },
+            {
+              "role": "STRONG",
+              "model": "MiniMaxAI/MiniMax-M3.1-Flash",
+              "resolved": true,
+              "status": "completed",
+              "tokens": 2824
+            }
+          ],
+          "content_hash": "45b41ad2af94139f78197517c23af24b6f9027a8a79a7d40b16a748f063338b3",
+          "artifact_hashes": {
+            "arena.json": "e7811927d8c58aa613b64d52cd6ac9368603fd0cb91b884f54bd9cb443b67d31",
+            "eval.json": "c0f6073ff40c17b3b9b31ec573d81d7c871a6fd6e5d06bfba17789ade554be74",
+            "gates.json": "d4120e9aa9729839ca43cf4cbf4f90ecdb453abd8046a8a8eff036fc97fb2c29",
+            "hidden_tests/tests/test_memorystorage_clear.py": "0e7dbe22691f5805b49a712fdad597f68b840c760e646a0ef1c8633f185fbc33",
+            "reference_files/tinydb/storages.py": "bb65033ae651f4b80a1bcc8fca4e11c30c4e307f9e9a090045a98791f5fa6e24",
+            "second_files/tinydb/storages.py": "fd03e8b8efdb8819a6f012dd2f0cb2b321a93ff733c78710759803254d2fa322",
+            "spec.md": "bfaf524afc40397d19d9f550ad51f9f2e3813685cef477c713df134104206ce4",
+            "stub_files/tinydb/storages.py": "50d449fc939a8608d51266ef517958c373a63a4c724cbe8bc8f4ce520ad87584",
+            "task.json": "5c54256e8d2e2627d9805c58d275168b2fc81f53d2bccb2eeb9bbd5d7ac5486a"
+          }
+        }
+      }
+    }
+  }
+}
