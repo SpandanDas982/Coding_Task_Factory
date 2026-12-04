@@ -490,7 +490,7 @@ def classify_and_run_verification(
                 base_sha=base_sha,
                 candidate_sha=None,
                 ci_report=ci_report,
-                local_baseline_passed=True,
+                local_baseline_status="not_run",
             )
             timings["total_s"] = round(time.monotonic() - start_s, 4)
             state = state.model_copy(

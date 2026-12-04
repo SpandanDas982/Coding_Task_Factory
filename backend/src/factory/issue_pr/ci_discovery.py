@@ -16,11 +16,15 @@ _HEALTH_RE = re.compile(r"(https?://[^\s'\"]+/health[^\s'\"]*|/health\b)")
 _TRIGGER_RE = re.compile(r"\b(push|pull_request|workflow_dispatch|schedule)\b")
 
 
+_UNSAFE_WORKFLOW_RE = re.compile(r"(environment:\s*production|\bsam\s+deploy\b|pull_request_target)", re.IGNORECASE)
+
+
 class CICapabilityReport(BaseModel):
     """Sanitized summary of repository CI/CD capabilities (names and file:line refs only)."""
 
     model_config = ConfigDict(extra="ignore")
     workflow_files: list[str] = Field(default_factory=list)
+    safe_verification_workflows: list[str] = Field(default_factory=list)
     triggers: list[str] = Field(default_factory=list)
     secret_names: list[str] = Field(default_factory=list)
     var_names: list[str] = Field(default_factory=list)
@@ -32,6 +36,7 @@ class CICapabilityReport(BaseModel):
 def discover_ci_capabilities(repo_dir: Path, repo_files: dict[str, str]) -> CICapabilityReport:
     """Inspect .github/workflows and frontend configs for CI capabilities without reading secrets."""
     workflows: list[str] = []
+    safe_workflows: list[str] = []
     triggers: set[str] = set()
     secrets: set[str] = set()
     vars_found: set[str] = set()
@@ -42,7 +47,10 @@ def discover_ci_capabilities(repo_dir: Path, repo_files: dict[str, str]) -> CICa
     for path in sorted(repo_files.keys()):
         if path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")):
             workflows.append(path)
-            for idx, line in enumerate(repo_files[path].splitlines(), start=1):
+            content = repo_files[path]
+            if not _UNSAFE_WORKFLOW_RE.search(content) and "deploy-prod" not in path.lower():
+                safe_workflows.append(path)
+            for idx, line in enumerate(content.splitlines(), start=1):
                 for m in _SECRET_REF_RE.finditer(line):
                     secrets.add(m.group(1))
                     refs.append(f"{path}:{idx}: secrets.{m.group(1)}")
@@ -61,6 +69,7 @@ def discover_ci_capabilities(repo_dir: Path, repo_files: dict[str, str]) -> CICa
 
     return CICapabilityReport(
         workflow_files=workflows,
+        safe_verification_workflows=safe_workflows,
         triggers=sorted(triggers),
         secret_names=sorted(secrets),
         var_names=sorted(vars_found),
@@ -76,10 +85,10 @@ def build_deferred_verification_plan(
     base_sha: str,
     candidate_sha: str | None,
     ci_report: CICapabilityReport,
-    local_baseline_passed: bool = True,
+    local_baseline_status: Literal["not_run", "pending", "passed", "failed", "blocked"] = "not_run",
 ) -> DeferredVerificationPlan:
     """Build a structured diagnostic or patch-verification CI plan."""
-    wf = ci_report.workflow_files[0] if ci_report.workflow_files else None
+    wf = ci_report.safe_verification_workflows[0] if ci_report.safe_verification_workflows else None
     checks: list[VerificationCheck] = [
         VerificationCheck(
             check_id="local_backend_suite",
@@ -88,7 +97,7 @@ def build_deferred_verification_plan(
             execution_mode="local",
             mandatory=True,
             expected="pass",
-            actual="pass" if local_baseline_passed else "fail",
+            actual=local_baseline_status,
         ),
         VerificationCheck(
             check_id="deployed_api_health",
@@ -117,31 +126,50 @@ def build_deferred_verification_plan(
 
 
 def ingest_ci_result(state: IssuePRRunState, ci_result: CIResultIngest) -> IssuePRRunState:
-    """Validate and ingest a trusted CI result for the exact candidate commit SHA."""
+    """Validate and ingest a trusted CI result for a diagnostic or candidate commit SHA."""
     if ci_result.owner != state.owner or ci_result.repo != state.repo:
         raise ValueError("CI result repository mismatch.")
-    if ci_result.is_production_health_only:
+    plan = state.verification_plan
+    is_diagnostic = plan is not None and plan.plan_type == "diagnostic" and state.tested_commit_sha is None
+    if not is_diagnostic and ci_result.is_production_health_only:
         raise ValueError("Production health check alone cannot validate a candidate patch.")
-    if not state.tested_commit_sha or ci_result.candidate_sha != state.tested_commit_sha:
+    expected_sha = state.base_sha if is_diagnostic else state.tested_commit_sha
+    if not expected_sha or ci_result.candidate_sha != expected_sha:
         raise ValueError(
-            f"CI result candidate_sha {ci_result.candidate_sha} does not match tested_commit_sha {state.tested_commit_sha}."
+            f"CI result candidate_sha {ci_result.candidate_sha} does not match expected SHA {expected_sha}."
         )
+    if plan is not None and plan.workflow_ref and ci_result.workflow_id != plan.workflow_ref:
+        raise ValueError(f"CI workflow_id {ci_result.workflow_id!r} does not match {plan.workflow_ref!r}.")
     if not ci_result.job_conclusions:
         return state.model_copy(
             update={"status": "ci_verification_failed", "publish_eligible": False, "ci_result": ci_result}
         )
     bad_jobs = [k for k, v in ci_result.job_conclusions.items() if v != "success"]
-    if bad_jobs or any(v != "passed" for v in ci_result.test_outcomes.values()):
+    all_ok = not bad_jobs and all(v == "passed" for v in ci_result.test_outcomes.values())
+    updated_plan = plan
+    if plan is not None:
+        new_checks = [
+            c.model_copy(update={"actual": "passed" if all_ok else "failed"})
+            if c.execution_mode == "deferred_ci"
+            else c
+            for c in plan.checks
+        ]
+        updated_plan = plan.model_copy(update={"checks": new_checks})
+    if not all_ok:
         return state.model_copy(
             update={
                 "status": "ci_verification_failed",
                 "publish_eligible": False,
                 "ci_result": ci_result,
+                "verification_plan": updated_plan,
                 "error": f"Deferred CI jobs did not succeed: {bad_jobs}",
             }
         )
     return state.model_copy(
         update={
+            "status": "config_or_service_issue" if is_diagnostic else state.status,
+            "publish_eligible": False if is_diagnostic else state.publish_eligible,
             "ci_result": ci_result,
+            "verification_plan": updated_plan,
         }
     )
