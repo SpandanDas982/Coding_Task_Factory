@@ -347,3 +347,135 @@ def test_p4_rejects_duplicate_patch_tampering_and_budget_exhaustion(tmp_path: Pa
     )
     assert st_budget.status == "budget_exhausted"
     assert st_budget.publish_eligible is False
+
+
+def test_p4_gate0_repro_recovery_fixture_error_step7_budget_and_stage_history(tmp_path: Path) -> None:
+    bare, sha = _seed_repo(tmp_path)
+
+    # 1. Fixture 'error' in before_ac_res -> invalid_generated_test (not issue_not_reproduced)
+    class _FixtureErrSandbox:
+        def run(self, _img: str, _ov: Patch, cmd: str, _to: int, trusted_tests: Patch | None = None) -> SandboxResult:
+            if "test_repro.py" in cmd:
+                return SandboxResult(
+                    exit_code=1,
+                    tests={"tests/test_repro.py::test_zero": "error"},
+                    expected_test_ids=["tests/test_repro.py::test_zero"],
+                    actual_test_ids=["tests/test_repro.py::test_zero"],
+                )
+            return SandboxResult(
+                exit_code=0,
+                tests={"tests/test_calc.py::test_div": "passed"},
+                expected_test_ids=["tests/test_calc.py::test_div"],
+                actual_test_ids=["tests/test_calc.py::test_div"],
+            )
+
+    class _ReproLLM:
+        def complete(self, role: str, *_a: Any, **_kw: Any) -> LLMResult:
+            if role == "WRITER":
+                return LLMResult(role=role, content='{"classification": "code_defect", "summary": "ok"}', model="m")
+            if role == "TEST_WRITER":
+                return LLMResult(
+                    role=role,
+                    content='{"files": {"tests/test_repro.py": "def test_zero():\\n    assert False\\n"}, "test_ids": ["tests/test_repro.py::test_zero"]}',
+                    model="m",
+                )
+            raise AssertionError("Solver must not run on invalid fixture error")
+
+    st_err = classify_and_run_verification(
+        run_id="p4-fixture-err",
+        owner="acme",
+        repo="calc",
+        repo_url=str(bare),
+        base_branch="main",
+        base_sha=sha,
+        request_text="divide(1, 0) should return 0.0",
+        title="Divide by zero",
+        acceptance_criteria_raw=[{"id": "AC1", "text": "divide(1, 0) == 0.0"}],
+        artifacts_dir=tmp_path / "art1",
+        workspace_root=tmp_path / "ws1",
+        sandbox=_FixtureErrSandbox(),
+        llm=_ReproLLM(),
+    )
+    assert st_err.status == "invalid_generated_test"
+    assert st_err.stage_history == ["pin_repo", "investigate", "qualify_env", "baseline_verified", "localized", "invalid_generated_test"]
+
+    # 2. Step 7 BudgetExhaustedError -> budget_exhausted (not gate_failed), and context expansion preserves framing
+    solver_prompts: list[str] = []
+
+    class _Step7Sandbox:
+        def run(self, _img: str, overlay: Patch, cmd: str, _to: int, trusted_tests: Patch | None = None) -> SandboxResult:
+            code = overlay.files.get("src/calc.py", "")
+            if "test_repro.py" in cmd:
+                passed = "b == 0" in code
+                return SandboxResult(
+                    exit_code=0 if passed else 1,
+                    tests={"tests/test_repro.py::test_zero": "passed" if passed else "failed"},
+                    expected_test_ids=["tests/test_repro.py::test_zero"],
+                    actual_test_ids=["tests/test_repro.py::test_zero"],
+                    stdout_tail="" if passed else "ZeroDivisionError in src/helper.py",
+                )
+            return SandboxResult(
+                exit_code=0,
+                tests={"tests/test_calc.py::test_div": "passed"},
+                expected_test_ids=["tests/test_calc.py::test_div"],
+                actual_test_ids=["tests/test_calc.py::test_div"],
+            )
+
+    class _Step7BudgetLLM:
+        def __init__(self) -> None:
+            self.repro_calls = 0
+            self.solver_calls = 0
+
+        def complete(self, role: str, messages: list[dict[str, str]], *_a: Any, **_kw: Any) -> LLMResult:
+            if role == "WRITER":
+                return LLMResult(role=role, content='{"classification": "code_defect", "summary": "ok"}', model="m")
+            if role == "TEST_WRITER":
+                self.repro_calls += 1
+                if self.repro_calls == 1:
+                    return LLMResult(role=role, content="not-json", model="m")
+                return LLMResult(
+                    role=role,
+                    content='{"files": {"tests/test_repro.py": "from src.calc import divide\\ndef test_zero():\\n    assert divide(1, 0) == 0.0\\n"}, "test_ids": ["tests/test_repro.py::test_zero"]}',
+                    model="m",
+                )
+            if role == "SOLVER_A":
+                self.solver_calls += 1
+                solver_prompts.append(messages[-1]["content"])
+                code = "def divide(a, b):\n    return a / b\n" if self.solver_calls == 1 else "def divide(a, b):\n    return 0.0 if b == 0 else a / b\n"
+                return LLMResult(role=role, content=f'{{"files": {{"src/calc.py": {code!r}}}}}'.replace("'", '"'), model="m")
+            raise BudgetExhaustedError("Step 7 budget exhausted")
+
+    import json as _json
+
+    class _Step7BudgetLLMClean(_Step7BudgetLLM):
+        def complete(self, role: str, messages: list[dict[str, str]], *_a: Any, **_kw: Any) -> LLMResult:
+            if role == "SOLVER_A":
+                self.solver_calls += 1
+                solver_prompts.append(messages[-1]["content"])
+                code = "def divide(a, b):\n    return a / b\n" if self.solver_calls == 1 else "def divide(a, b):\n    return 0.0 if b == 0 else a / b\n"
+                return LLMResult(role=role, content=_json.dumps({"files": {"src/calc.py": code}}), model="m")
+            return super().complete(role, messages)
+
+    st_b7 = classify_and_run_verification(
+        run_id="p4-step7-budget",
+        owner="acme",
+        repo="calc",
+        repo_url=str(bare),
+        base_branch="main",
+        base_sha=sha,
+        request_text="divide(1, 0) should return 0.0",
+        additional_context="Keep existing float return type",
+        title="Divide by zero",
+        acceptance_criteria_raw=[{"id": "AC1", "text": "divide(1, 0) == 0.0"}],
+        artifacts_dir=tmp_path / "art2",
+        workspace_root=tmp_path / "ws2",
+        sandbox=_Step7Sandbox(),
+        llm=_Step7BudgetLLMClean(),
+    )
+    assert st_b7.repro_attempts == 2
+    assert st_b7.patch_attempts == 2
+    assert st_b7.context_expansions == 1
+    assert st_b7.status == "budget_exhausted"
+    assert "Keep existing float return type" in solver_prompts[1]
+    assert "untrusted_repo_excerpt" in solver_prompts[1]
+    assert st_b7.stage_history[-2:] == ["regression_verified", "budget_exhausted"]

@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from factory.b0.contracts import LLMClient
+from factory.b0.errors import BudgetExhaustedError, ReplayMismatchError, SecurityPolicyError
 
 _LOGGER = logging.getLogger("factory.issue_pr")
 
@@ -117,6 +118,8 @@ def investigate_request(
                         missing_detail=data.get("missing_detail"),
                         details=details,
                     )
+        except (BudgetExhaustedError, ReplayMismatchError, SecurityPolicyError):
+            raise
         except Exception as exc:
             _LOGGER.warning("LLM investigation fell back to code_defect: %s", type(exc).__name__)
 
