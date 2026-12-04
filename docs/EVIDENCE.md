@@ -46,3 +46,22 @@ across two comparisons.
 
 Regenerate this report from the saved run artifacts with `factory report`
 after importing the evaluation code and completing the live batch.
+
+
+## Final Live Track 1 Acceptance (`tinydb` @ `811910ccf6eeb84a76bf5fdd8ce36800737edf22`)
+
+### 1. Live Type A (`final-track1-type-a-v8`)
+- Command: `cd backend && .venv/bin/factory run --config ../configs/tinydb-eval.yaml --task-type A --tasks 2 --run-id final-track1-type-a-v8 --env-file .env --artifacts-dir ../artifacts --workspace-root /tmp/ws-type-a-v8`
+- Result: `proposed: 2, accepted: 1, rejected: 1, errored: 0, blocked: false`
+- Usage: `sandbox_ops_used: 18, tokens_used: 91577, wall_time_s: 1388.709`
+- Roles executed: `WRITER`, `TEST_WRITER`, `arena_generator`, `arena_witness`, `spec_judge`, `SOLVER_B`, `WEAK`, `STRONG`
+- Passport verification (`task-001` & `task-002`): `{"valid": true, "missing_paths": [], "mismatches": [], "unsupported_version": false}`
+
+### 2. Live Type B (`final-track1-type-b-v2`) & Replay (`final-track1-type-b-v2-replay`)
+- Original run (`final-track1-type-b-v2`): `proposed: 1, accepted: 1, rejected: 0, errored: 0, blocked: false, sandbox_ops_used: 13, tokens_used: 49424, wall_time_s: 1003.654`
+- Replay run (`final-track1-type-b-v2-replay`): `proposed: 1, accepted: 1, rejected: 0, errored: 0, blocked: false, sandbox_ops_used: 13, tokens_used: 49424, wall_time_s: 722.0431`
+- Passport verification (`task-001`): `{"valid": true, "missing_paths": [], "mismatches": [], "unsupported_version": false}`
+
+### 3. Backend Test Suite
+- Command: `cd backend && .venv/bin/pytest -q`
+- Result: `238 passed, 5 skipped, 15 warnings in 18.27s`
