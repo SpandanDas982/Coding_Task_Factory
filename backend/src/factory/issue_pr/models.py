@@ -13,6 +13,8 @@ IssuePRStatus = Literal[
     "running",
     "needs_user_input",
     "config_or_service_issue",
+    "external_verification_pending",
+    "ci_verification_failed",
     "insufficient_context",
     "issue_not_reproduced",
     "invalid_generated_test",
@@ -76,6 +78,52 @@ class IssuePRPublishState(BaseModel):
     published_at: str | None = None
 
 
+class VerificationCheck(BaseModel):
+    """Single local or deferred CI verification check."""
+
+    model_config = ConfigDict(extra="ignore")
+    check_id: str
+    criterion_id: str = ""
+    evidence: list[str] = Field(default_factory=list)
+    environment: str
+    command_or_workflow: str
+    required_config: list[str] = Field(default_factory=list)
+    execution_mode: Literal["local", "deferred_ci"] = "local"
+    mandatory: bool = True
+    expected: str = "pass"
+    actual: str = "pending"
+    blocking_reason: str | None = None
+
+
+class DeferredVerificationPlan(BaseModel):
+    """Structured diagnostic or patch-verification plan for deferred CI."""
+
+    model_config = ConfigDict(extra="ignore")
+    plan_type: Literal["diagnostic", "patch_verification"]
+    base_sha: str
+    candidate_sha: str | None = None
+    workflow_ref: str | None = None
+    required_config: list[str] = Field(default_factory=list)
+    checks: list[VerificationCheck] = Field(default_factory=list)
+    owner_action_required: str = ""
+
+
+class CIResultIngest(BaseModel):
+    """Trusted CI execution result associated with a candidate commit SHA."""
+
+    model_config = ConfigDict(extra="ignore")
+    owner: str
+    repo: str
+    workflow_id: str
+    workflow_run_id: str
+    workflow_revision: str
+    candidate_sha: str
+    job_conclusions: dict[str, Literal["success", "failure", "skipped", "cancelled", "neutral"]]
+    test_outcomes: dict[str, str] = Field(default_factory=dict)
+    artifact_digest: str | None = None
+    is_production_health_only: bool = False
+
+
 class IssuePRRunState(BaseModel):
     """Complete state and evidence for an issue-to-PR verification run."""
 
@@ -97,6 +145,9 @@ class IssuePRRunState(BaseModel):
     title: str
     acceptance_criteria: list[AcceptanceCriterion] = Field(default_factory=list)
     investigation: InvestigationFinding | None = None
+    ci_capabilities: dict[str, Any] | None = None
+    verification_plan: DeferredVerificationPlan | None = None
+    ci_result: CIResultIngest | None = None
     localization: dict[str, Any] | None = None
     unrelated_baseline_failures: list[str] = Field(default_factory=list)
     repro_attempts: int = 0

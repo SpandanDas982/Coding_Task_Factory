@@ -481,6 +481,30 @@ def classify_and_run_verification(
         timings["investigate"] = round(time.monotonic() - t0, 4)
         stages.append("investigate")
         state = state.model_copy(update={"investigation": finding})
+        if finding.classification == "external_verification_required":
+            from factory.issue_pr.ci_discovery import build_deferred_verification_plan, discover_ci_capabilities
+
+            ci_report = discover_ci_capabilities(repo_dir, repo_files)
+            plan = build_deferred_verification_plan(
+                plan_type="diagnostic",
+                base_sha=base_sha,
+                candidate_sha=None,
+                ci_report=ci_report,
+                local_baseline_passed=True,
+            )
+            timings["total_s"] = round(time.monotonic() - start_s, 4)
+            state = state.model_copy(
+                update={
+                    "status": "external_verification_pending",
+                    "publish_eligible": False,
+                    "ci_capabilities": ci_report.model_dump(mode="json"),
+                    "verification_plan": plan,
+                    "stage_timings_s": timings,
+                    "error": redact_secrets(finding.missing_detail or finding.summary, secrets),
+                    "finished_at": _utc_now(),
+                }
+            )
+            return _save_run_state(artifacts_dir, state, secrets, stages)
         if finding.classification in ("needs_user_input", "config_or_service_issue"):
             timings["total_s"] = round(time.monotonic() - start_s, 4)
             state = state.model_copy(

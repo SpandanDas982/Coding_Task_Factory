@@ -27,7 +27,12 @@ class InvestigationFinding(BaseModel):
     """Structured result of investigating a request against the pinned repo before patching."""
 
     model_config = ConfigDict(extra="ignore")
-    classification: Literal["code_defect", "needs_user_input", "config_or_service_issue"] = "code_defect"
+    classification: Literal[
+        "code_defect",
+        "needs_user_input",
+        "config_or_service_issue",
+        "external_verification_required",
+    ] = "code_defect"
     summary: str = ""
     evidence_files: list[str] = Field(default_factory=list)
     missing_detail: str | None = None
@@ -78,6 +83,22 @@ def investigate_request(
 
     # Deterministic check: reachability/server-not-reachable report with frontend API evidence and no deployed URL
     if _REACHABILITY_RE.search(request_text) and evidence_files and not has_deployed_url and not user_supplied_url:
+        from factory.issue_pr.ci_discovery import discover_ci_capabilities
+
+        ci_report = discover_ci_capabilities(repo_dir, repo_files)
+        if ci_report.workflow_files or ci_report.secret_names:
+            merged_files = list(dict.fromkeys([*evidence_files, *ci_report.workflow_files]))
+            merged_details = [*details, *ci_report.evidence_refs[:5]]
+            return InvestigationFinding(
+                classification="external_verification_required",
+                summary=(
+                    "Traced frontend API URL resolution to loopback defaults; discovered CI/CD workflows "
+                    f"({', '.join(ci_report.workflow_files)}) and required config ({', '.join(ci_report.secret_names)})."
+                ),
+                evidence_files=merged_files[:15],
+                missing_detail="Requires owner-authorized external CI verification against staging/deployed backend.",
+                details=merged_details[:15],
+            )
         return InvestigationFinding(
             classification="needs_user_input",
             summary="Traced frontend API URL resolution; only loopback defaults (localhost/127.0.0.1) are configured in the repository.",

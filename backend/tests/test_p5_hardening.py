@@ -676,6 +676,9 @@ def test_p5_publish_blocks_commit_parent_not_base_sha(tmp_path: Path) -> None:
 
     art = tmp_path / "art"
     (art / run_id).mkdir(parents=True)
+    from factory.issue_pr.models import TestRunEvidence
+    ev_p = TestRunEvidence(name="s", command="pytest", expected="pass", actual="pass", exit_code=0, passed=1, duration_s=0.1)
+    ev_f = TestRunEvidence(name="s", command="pytest", expected="fail", actual="fail", exit_code=1, failed=1, duration_s=0.1)
     st = IssuePRRunState(
         run_id=run_id,
         status="passed",
@@ -691,6 +694,12 @@ def test_p5_publish_blocks_commit_parent_not_base_sha(tmp_path: Path) -> None:
         request_text="Fix",
         title="Fix",
         changed_files=["src/calc.py"],
+        before_suite=ev_p,
+        before_acceptance=ev_f,
+        after_acceptance=ev_p,
+        after_suite=ev_p,
+        frozen_test_hashes={"tests/test_ac.py": "d" * 64},
+        stage_history=["gates_passed"],
         gate_results=[GateResult(gate=f"G{i}", verdict="pass") for i in range(1, 8)],
     )
     (art / run_id / "issue_pr.json").write_text(st.model_dump_json(), encoding="utf-8")
@@ -722,6 +731,9 @@ def test_p5_publish_blocks_patch_hash_mismatch_in_commit(tmp_path: Path) -> None
 
     art = tmp_path / "art"
     (art / run_id).mkdir(parents=True)
+    from factory.issue_pr.models import TestRunEvidence
+    ev_p = TestRunEvidence(name="s", command="pytest", expected="pass", actual="pass", exit_code=0, passed=1, duration_s=0.1)
+    ev_f = TestRunEvidence(name="s", command="pytest", expected="fail", actual="fail", exit_code=1, failed=1, duration_s=0.1)
     st = IssuePRRunState(
         run_id=run_id,
         status="passed",
@@ -737,6 +749,12 @@ def test_p5_publish_blocks_patch_hash_mismatch_in_commit(tmp_path: Path) -> None
         request_text="Fix",
         title="Fix",
         changed_files=["src/calc.py"],
+        before_suite=ev_p,
+        before_acceptance=ev_f,
+        after_acceptance=ev_p,
+        after_suite=ev_p,
+        frozen_test_hashes={"tests/test_ac.py": "d" * 64},
+        stage_history=["gates_passed"],
         gate_results=[GateResult(gate=f"G{i}", verdict="pass") for i in range(1, 8)],
     )
     (art / run_id / "issue_pr.json").write_text(st.model_dump_json(), encoding="utf-8")
