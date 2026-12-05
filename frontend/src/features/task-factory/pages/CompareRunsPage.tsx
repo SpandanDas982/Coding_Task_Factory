@@ -6,6 +6,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   CheckCircle2,
   XCircle,
@@ -99,42 +100,52 @@ export function CompareRunsPage({ initialRunA, initialRunB }: { initialRunA?: st
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-muted-foreground uppercase">Run A:</span>
-              <select
+              <Select
                 value={runA}
-                onChange={(e) => {
-                  setRunA(e.target.value);
-                  setIsLoading(true);
+                onValueChange={(v) => {
+                  if (v !== null) {
+                    setRunA(v);
+                    setIsLoading(true);
+                  }
                 }}
-                aria-label="Select Run A"
-                className="bg-card border border-border/40 rounded-md px-3 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-secondary min-w-[200px]"
               >
-                {availableRuns.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger size="sm" aria-label="Select Run A" className="min-w-[200px] font-mono text-xs bg-card">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableRuns.map((r) => (
+                    <SelectItem key={r} value={r} className="font-mono text-xs">
+                      {r}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <ArrowLeftRight className="size-4 text-muted-foreground hidden sm:block" />
 
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-muted-foreground uppercase">Run B:</span>
-              <select
+              <Select
                 value={runB}
-                onChange={(e) => {
-                  setRunB(e.target.value);
-                  setIsLoading(true);
+                onValueChange={(v) => {
+                  if (v !== null) {
+                    setRunB(v);
+                    setIsLoading(true);
+                  }
                 }}
-                aria-label="Select Run B"
-                className="bg-card border border-border/40 rounded-md px-3 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-secondary min-w-[200px]"
               >
-                {availableRuns.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger size="sm" aria-label="Select Run B" className="min-w-[200px] font-mono text-xs bg-card">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableRuns.map((r) => (
+                    <SelectItem key={r} value={r} className="font-mono text-xs">
+                      {r}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

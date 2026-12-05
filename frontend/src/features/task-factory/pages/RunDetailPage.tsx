@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   CheckCircle2,
   XCircle,
@@ -302,29 +303,29 @@ export function RunDetailPage({ runId }: { runId: string }) {
 
             <div className="flex flex-wrap items-center gap-3">
               {/* Filter Type */}
-              <select
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
-                aria-label="Filter task type"
-                className="bg-muted/40 border border-border/40 rounded-md px-2.5 py-1.5 text-xs font-body text-foreground focus:outline-none focus:ring-1 focus:ring-secondary"
-              >
-                <option value="all">All Types</option>
-                <option value="A">Type A (Restore)</option>
-                <option value="B">Type B (Feature)</option>
-              </select>
+              <Select value={typeFilter} onValueChange={(v) => v !== null && setTypeFilter(v)}>
+                <SelectTrigger size="sm" aria-label="Filter task type" className="min-w-[140px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="A">Type A (Restore)</SelectItem>
+                  <SelectItem value="B">Type B (Feature)</SelectItem>
+                </SelectContent>
+              </Select>
 
               {/* Filter Status */}
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label="Filter task outcome"
-                className="bg-muted/40 border border-border/40 rounded-md px-2.5 py-1.5 text-xs font-body text-foreground focus:outline-none focus:ring-1 focus:ring-secondary"
-              >
-                <option value="all">All Statuses</option>
-                <option value="accepted">Accepted</option>
-                <option value="rejected">Rejected</option>
-                <option value="errored">Errored</option>
-              </select>
+              <Select value={statusFilter} onValueChange={(v) => v !== null && setStatusFilter(v)}>
+                <SelectTrigger size="sm" aria-label="Filter task outcome" className="min-w-[130px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="accepted">Accepted</SelectItem>
+                  <SelectItem value="rejected">Rejected</SelectItem>
+                  <SelectItem value="errored">Errored</SelectItem>
+                </SelectContent>
+              </Select>
 
               {/* Search */}
               <div className="relative">

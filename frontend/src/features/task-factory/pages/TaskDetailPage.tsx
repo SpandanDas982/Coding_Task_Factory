@@ -346,7 +346,7 @@ export function TaskDetailPage({ runId, taskId }: { runId: string; taskId: strin
                   </h2>
                 </div>
                 {spec?.allowed_paths?.[0] && (
-                  <span className="font-mono text-xs text-muted-foreground truncate max-w-[180px]">
+                  <span className="font-mono text-xs text-muted-foreground truncate max-w-45">
                     {spec.allowed_paths[0]}
                   </span>
                 )}

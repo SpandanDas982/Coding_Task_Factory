@@ -8,6 +8,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   RotateCcw,
   CheckCircle2,
@@ -92,22 +93,31 @@ export function DiversityPage({ initialRunId }: { initialRunId?: string }) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-md bg-muted/40 border border-border/40">
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold text-muted-foreground uppercase">Target Run:</span>
-            <select
+            <Select
               value={selectedRunId}
-              onChange={(e) => {
-                setSelectedRunId(e.target.value);
-                setIsLoading(true);
-                navigate(`/dashboard/runs/${encodeURIComponent(e.target.value)}/diversity`);
+              onValueChange={(v) => {
+                if (v !== null) {
+                  setSelectedRunId(v);
+                  setIsLoading(true);
+                  navigate(`/dashboard/runs/${encodeURIComponent(v)}/diversity`);
+                }
               }}
-              aria-label="Select target run for diversity inspection"
-              className="bg-card border border-border/40 rounded-md px-3 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-secondary min-w-[220px]"
             >
-              {availableRuns.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                size="sm"
+                aria-label="Select target run for diversity inspection"
+                className="min-w-[220px] font-mono text-xs bg-card"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {availableRuns.map((r) => (
+                  <SelectItem key={r} value={r} className="font-mono text-xs">
+                    {r}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <Button

@@ -1,5 +1,6 @@
 import { RouterProvider, Link } from './router';
 import { useRouter } from './router-utils';
+import { GitHubAuthProvider } from './auth';
 import { RunsPage } from './pages/RunsPage';
 import { RunDetailPage } from './pages/RunDetailPage';
 import { TaskDetailPage } from './pages/TaskDetailPage';
@@ -59,7 +60,9 @@ function DashboardRoutes() {
 export function DashboardApp() {
   return (
     <RouterProvider>
-      <DashboardRoutes />
+      <GitHubAuthProvider>
+        <DashboardRoutes />
+      </GitHubAuthProvider>
     </RouterProvider>
   );
 }

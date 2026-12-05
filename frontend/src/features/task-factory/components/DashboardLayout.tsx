@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Link } from '../router';
 import { useRouter } from '../router-utils';
+import { useGitHubAuth } from '../auth';
 import {
   PlayCircle,
   Network,
@@ -22,8 +23,8 @@ import {
   Sun,
   Moon,
   Home,
-  CheckCircle2,
-  Terminal,
+  GitBranch,
+  LogOut,
 } from 'lucide-react';
 
 interface DashboardLayoutProps {
@@ -40,30 +41,38 @@ export function DashboardLayout({
   headerActions,
 }: DashboardLayoutProps) {
   const { pathname } = useRouter();
+  const { session, signOut } = useGitHubAuth();
   const [isDark, setIsDark] = React.useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      return document.documentElement.classList.contains('dark') || true;
+      const saved = window.localStorage.getItem('swyrith-theme');
+      if (saved === 'light') return false;
+      if (saved === 'dark') return true;
+      return document.documentElement.classList.contains('dark') || document.body.classList.contains('dark');
     }
     return true;
   });
 
   const toggleTheme = React.useCallback(() => {
-    setIsDark((prev) => {
-      const next = !prev;
-      if (next) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-      return next;
-    });
+    const switchTheme = () => {
+      setIsDark((prev) => {
+        const next = !prev;
+        window.localStorage.setItem('swyrith-theme', next ? 'dark' : 'light');
+        document.documentElement.classList.toggle('dark', next);
+        document.body.classList.toggle('dark', next);
+        return next;
+      });
+    };
+
+    if (!document.startViewTransition) {
+      switchTheme();
+      return;
+    }
+    document.startViewTransition(switchTheme);
   }, []);
 
   React.useEffect(() => {
-    // Ensure dark class is present by default for precision dashboard theme
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    }
+    document.documentElement.classList.toggle('dark', isDark);
+    document.body.classList.toggle('dark', isDark);
   }, [isDark]);
 
   const navItems = [
@@ -96,77 +105,82 @@ export function DashboardLayout({
   return (
     <SidebarProvider defaultOpen>
       <div className="flex min-h-screen w-full bg-background text-foreground">
-        <Sidebar className="border-r border-border/40 bg-card">
-          <SidebarHeader className="border-b border-border/40 px-4 py-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="h-2.5 w-2.5 bg-secondary rounded-none" aria-hidden="true" />
-                <span className="font-heading text-base font-semibold tracking-tight text-foreground">
-                  SWYRITH
-                </span>
+        <Sidebar className="border-border/40 flex p-3">
+          <div className="bg-sidebar h-full grow rounded-2xl flex size-full flex-col">
+            <SidebarHeader className="px-4 py-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src="/swyra-micro-white.svg"
+                    alt="SWYRITH"
+                    className="h-5 w-5 dark:invert-0 invert"
+                  />
+                  <span className="font-heading text-base font-semibold tracking-tight text-foreground">
+                    SWYRITH
+                  </span>
+                </div>
               </div>
-            </div>
-          </SidebarHeader>
-
-          <SidebarContent className="px-2 py-3">
-            <SidebarMenu>
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton
-                      isActive={item.isActive}
-                      render={
-                        <Link
-                          href={item.href}
-                          className={`flex w-full items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                            item.isActive
-                              ? 'bg-secondary text-secondary-foreground font-semibold'
-                              : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-                          }`}
-                        />
-                      }
-                    >
-                      <Icon className="size-4 shrink-0" />
-                      <span>{item.title}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-
-            <div className="mt-6 pt-4 border-t border-border/20 px-2">
+            </SidebarHeader>
+              <div className="h-px bg-border/70 w-[90%] m-auto"></div>
+            <SidebarContent className="px-2 py-3">
               <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    render={
-                      <Link
-                        href="/"
-                        className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-muted-foreground hover:text-foreground rounded-md transition-colors"
-                      />
-                    }
-                  >
-                    <Home className="size-3.5 shrink-0" />
-                    <span>Carousel Demo</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <SidebarMenuItem key={item.href}>
+                      <SidebarMenuButton
+                        isActive={item.isActive}
+                        render={
+                          <Link
+                            href={item.href}
+                            className={`flex w-full items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-md transition-colors ${item.isActive
+                                ? 'bg-secondary text-secondary-foreground font-semibold'
+                                : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+                              }`}
+                          />
+                        }
+                      >
+                        <Icon className="size-4 shrink-0" />
+                        <span>{item.title}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
-            </div>
-          </SidebarContent>
 
-          <SidebarFooter className="border-t border-border/40 p-3">
-            <div className="flex items-center justify-between rounded-md bg-muted/40 border border-border/40 px-3 py-2">
-              <div className="flex items-center gap-2">
-                <Terminal className="size-3.5 text-secondary" />
-                <span className="font-mono text-xs text-muted-foreground">Mode: Read Only</span>
+           
+            </SidebarContent>
+
+            <SidebarFooter className="border-t border-border/40 p-3">
+              <div className="flex items-center justify-between gap-2 rounded-md bg-muted/40 border border-border/40 px-3 py-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <GitBranch className="size-3.5 text-violet-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs text-foreground truncate">
+                      {session?.user?.login ? `@${session.user.login}` : 'GitHub User'}
+                    </div>
+                    <div className="font-mono text-[10px] text-muted-foreground truncate">
+                      github
+                    </div>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void signOut()}
+                  title="Sign out"
+                  className="h-7 w-7 px-0 text-muted-foreground hover:text-foreground shrink-0"
+                >
+                  <LogOut className="size-3.5" />
+                  <span className="sr-only">Sign out</span>
+                </Button>
               </div>
-              <CheckCircle2 className="size-3.5 text-success" />
-            </div>
-          </SidebarFooter>
+            </SidebarFooter>
+          </div>
         </Sidebar>
 
-        <SidebarInset className="flex flex-col flex-1 min-w-0">
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/40 bg-background/95 px-6 backdrop-blur">
+        <SidebarInset className="flex flex-col flex-1 min-w-0 bg">
+          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/40 bg-background/20 px-6 backdrop-blur-xl">
             <div className="flex items-center gap-3 min-w-0">
               <SidebarTrigger className="-ml-1" />
               {breadcrumbs && breadcrumbs.length > 0 ? (

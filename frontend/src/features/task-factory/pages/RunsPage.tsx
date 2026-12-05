@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { createRun, listRuns, getRun, type RunResponse, type TaskType } from '../index';
+import { createRun, type RunResponse, type TaskType } from '../index';
+import { useTaskFactoryStore } from '../store';
 import { Link } from '../router';
 import { useRouter } from '../router-utils';
 import { Card } from '@/components/ui/card';
@@ -21,6 +22,7 @@ import {
   ChevronRight,
   Plus,
 } from 'lucide-react';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface RunItem {
   id: string;
@@ -76,6 +78,7 @@ export function RunsPage() {
           token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
         );
         setShowNewRun(false);
+        clearCache();
         navigate(`/dashboard/runs/${encodeURIComponent(res.run_id)}`);
       } catch (err: unknown) {
         setSubmitError(err instanceof Error ? err.message : 'Failed to start run');
@@ -86,26 +89,29 @@ export function RunsPage() {
     [isSubmitting, navigate, repoSha, repoUrl, runToken, taskCount, taskType]
   );
 
-  React.useEffect(() => {
-    const controller = new AbortController();
-    let ignore = false;
+  const fetchRuns = useTaskFactoryStore((s) => s.fetchRuns);
+  const fetchRunSummary = useTaskFactoryStore((s) => s.fetchRunSummary);
+  const clearCache = useTaskFactoryStore((s) => s.clearCache);
 
-    listRuns({ signal: controller.signal })
-      .then((res) => {
+  React.useEffect(() => {
+    let ignore = false;
+    const force = reloadKey > 0;
+
+    fetchRuns(force)
+      .then((runIds) => {
         if (ignore) return;
-        const runList: RunItem[] = res.runs.map((id) => ({
+        const runList: RunItem[] = runIds.map((id) => ({
           id,
-          data: null,
-          loading: true,
+          data: useTaskFactoryStore.getState().runSummaries[id] ?? null,
+          loading: !useTaskFactoryStore.getState().runSummaries[id],
         }));
         setRuns(runList);
         setIsLoading(false);
 
-        // Fetch summary for each run concurrently
         Promise.all(
           runList.map(async (item) => {
             try {
-              const detail = await getRun(item.id, { signal: controller.signal });
+              const detail = await fetchRunSummary(item.id, force);
               if (ignore) return;
               setRuns((prev) =>
                 prev.map((r) => (r.id === item.id ? { ...r, data: detail, loading: false } : r))
@@ -121,14 +127,13 @@ export function RunsPage() {
         );
       })
       .catch((err: unknown) => {
-        if (ignore || (err instanceof Error && err.name === 'AbortError')) return;
+        if (ignore) return;
         setGlobalError(err instanceof Error ? err.message : 'Failed to load runs');
         setIsLoading(false);
       });
 
     return () => {
       ignore = true;
-      controller.abort();
     };
   }, [reloadKey]);
 
@@ -235,15 +240,20 @@ export function RunsPage() {
                   <label htmlFor="new-run-task-type" className="text-xs font-medium text-foreground">
                     Task Type
                   </label>
-                  <select
-                    id="new-run-task-type"
-                    value={taskType}
-                    onChange={(e) => setTaskType(e.target.value as TaskType)}
-                    className="h-9 bg-muted/30 border border-border/40 rounded-md px-2.5 text-xs font-body text-foreground focus:outline-none focus:ring-1 focus:ring-secondary"
-                  >
-                    <option value="B">Type B (Feature)</option>
-                    <option value="A">Type A (Restore)</option>
-                  </select>
+
+                  <Select value={taskType} onValueChange={(e) => setTaskType(e as TaskType)}>
+                    <SelectTrigger className="w-full max-w-48">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>Tasks</SelectLabel>
+                        <SelectItem value={"A"}>Type A (Restore)</SelectItem>
+                        <SelectItem value={"B"}>Type B (Restore)</SelectItem>
+
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="md:col-span-1 flex flex-col gap-1.5">

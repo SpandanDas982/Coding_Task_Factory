@@ -16,12 +16,12 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   AlertTriangle,
   CheckCircle2,
   Download,
   ExternalLink,
-  GitBranch,
   GitPullRequest,
   Play,
   RefreshCw,
@@ -362,12 +362,12 @@ export function IssuePrPage() {
         <Card className="p-5 flex flex-col gap-4">
           <div className="flex items-center justify-between border-b border-border/30 pb-3">
             <div>
-              <h2 className="font-heading text-base font-semibold">1. GitHub Connection & Repository</h2>
+              <h2 className="font-heading text-base font-semibold">1. Authorized Repository</h2>
               <p className="text-xs text-muted-foreground">
-                Sign in with GitHub App to select an authorized Python repository and pin its base commit.
+                Select an authorized Python repository and pin its base commit.
               </p>
             </div>
-            {session?.authenticated ? (
+            {session?.authenticated && (
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-xs font-mono">
                   @{session.user?.login}
@@ -386,17 +386,6 @@ export function IssuePrPage() {
                   Sign out
                 </Button>
               </div>
-            ) : (
-              <Button
-                size="sm"
-                onClick={() => {
-                  window.location.href = '/api/github/login';
-                }}
-                disabled={session !== null && !session.configured}
-                className="text-xs gap-1.5"
-              >
-                <GitBranch className="size-3.5" /> Sign in with GitHub
-              </Button>
             )}
           </div>
 
@@ -453,21 +442,28 @@ export function IssuePrPage() {
               )}
 
               {repoStatus === 'loaded' && (
-                <label className="text-xs font-medium text-foreground">
-                  Authorized Repository ({repos.length} eligible)
-                  <select
+                <div className="space-y-1">
+                  <span className="text-xs font-medium text-foreground block">
+                    Authorized Repository ({repos.length} eligible)
+                  </span>
+                  <Select
                     value={selectedKey}
-                    onChange={(e) => void handleSelectRepo(e.target.value)}
-                    className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono"
+                    onValueChange={(v) => {
+                      if (v !== null) void handleSelectRepo(v);
+                    }}
                   >
-                    <option value="">Select an authorized repository...</option>
-                    {repos.map((r) => (
-                      <option key={r.id} value={r.full_name}>
-                        {r.full_name} ({r.default_branch})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger aria-label="Authorized Repository" className="w-full font-mono text-xs">
+                      <SelectValue placeholder="Select an authorized repository..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {repos.map((r) => (
+                        <SelectItem key={r.id} value={r.full_name} className="font-mono text-xs">
+                          {r.full_name} ({r.default_branch})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               )}
 
               {selectedRepo && (
