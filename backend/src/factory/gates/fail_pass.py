@@ -13,6 +13,19 @@ from factory.gates.base import (
 )
 
 
+def _is_test_defect(res: SandboxResult) -> tuple[bool, str]:
+    """Classify confirmed test-side defects from structured sandbox execution evidence."""
+    if is_collection_or_syntax_error(res):
+        return True, "Test suite failed pytest collection or syntax validation."
+    if res.exit_code == 2 and not res.tests:
+        return True, "Pytest exited with collection/usage error (exit code 2) before running tests."
+    if res.tests:
+        outcomes = list(res.tests.values())
+        if any(v == "error" for v in outcomes) and not any(v == "failed" for v in outcomes):
+            return True, "Test suite errored during fixture/setup before assertions could run."
+    return False, ""
+
+
 def _is_behavioral_failure(res: SandboxResult) -> bool:
     """Return True when pytest failed behaviorally with collected test evidence."""
     if res.infra_error or res.timed_out or res.termination_status == "blocked":
@@ -132,7 +145,7 @@ class FailPassGate:
             return GateResult(
                 gate=self.name,
                 verdict="fail",
-                reason_code="G1_REFERENCE_FAILED",
+                reason_code="G1_MISSING_TEST_EVIDENCE",
                 detail="Reference exited with code 0. No test evidence collected.",
                 attempt_number=ctx.attempt_number,
             )
@@ -140,8 +153,11 @@ class FailPassGate:
         if outcome:
             return outcome
         if not _reference_passed_with_evidence(ref_res, bundle.tests.test_ids):
+            is_t_def, t_reason = _is_test_defect(ref_res)
             failed = [k for k, v in (ref_res.tests or {}).items() if v != "passed"]
             detail_msg = f"Reference exited with code {ref_res.exit_code}."
+            if is_t_def:
+                detail_msg = f"{t_reason} {detail_msg}"
             if failed:
                 detail_msg += f" Failing tests: {sorted(failed)}."
             elif not ref_res.tests and not ref_res.actual_test_ids:
@@ -149,10 +165,16 @@ class FailPassGate:
             err_summary = _extract_safe_exception_summary(ref_res)
             if err_summary:
                 detail_msg += f" Error: {err_summary}."
+            if is_t_def:
+                reason_code = "G1_TEST_DEFECT"
+            elif not ref_res.tests and not ref_res.actual_test_ids:
+                reason_code = "G1_MISSING_TEST_EVIDENCE"
+            else:
+                reason_code = "G1_REFERENCE_FAILED"
             return GateResult(
                 gate=self.name,
                 verdict="fail",
-                reason_code="G1_REFERENCE_FAILED",
+                reason_code=reason_code,
                 detail=detail_msg,
                 attempt_number=ctx.attempt_number,
             )

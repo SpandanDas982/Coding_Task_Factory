@@ -42,6 +42,7 @@ class TaskProposer:
         task_type: str,
         quota: int,
         existing_titles: list[str] | None = None,
+        rejected_targets: set[str] | None = None,
     ) -> list[TaskIdea]:
         """Return up to `quota` deduplicated TaskIdea items for the requested task type."""
         if task_type not in ("A", "B"):
@@ -53,7 +54,7 @@ class TaskProposer:
 
         if task_type == "A":
             return self._propose_type_a(candidates, quota, seen_titles)
-        return self._propose_type_b(candidates, quota, seen_titles)
+        return self._propose_type_b(candidates, quota, seen_titles, rejected_targets or set())
 
     def _propose_type_a(
         self,
@@ -110,6 +111,7 @@ class TaskProposer:
         candidates: list[Candidate],
         quota: int,
         seen_titles: set[str],
+        rejected_targets: set[str] | None = None,
     ) -> list[TaskIdea]:
         code_candidates = [
             c
@@ -119,48 +121,35 @@ class TaskProposer:
             and not c.file.startswith("examples/")
             and not c.file.startswith(".")
         ]
-        prio_candidates = [
-            c
-            for c in code_candidates
-            if c.file == "tinydb/storages.py"
-            and c.symbol in ("MemoryStorage", "MemoryStorage.read", "MemoryStorage.write", "JSONStorage")
-        ]
-        if not prio_candidates:
-            prio_candidates = [
-                c
-                for c in code_candidates
-                if c.file == "tinydb/storages.py"
-            ]
-        if not prio_candidates:
-            prio_candidates = [
-                c
-                for c in code_candidates
-                if c.file in ("tinydb/queries.py", "tinydb/storages.py")
-                and c.symbol
-                in (
-                    "QueryInstance",
-                    "MemoryStorage",
-                    "JSONStorage",
-                    "QueryInstance.__and__",
-                    "QueryInstance.__or__",
-                    "QueryInstance.__invert__",
-                    "MemoryStorage.read",
-                )
-            ]
-        other_candidates = [c for c in code_candidates if c not in prio_candidates]
-        if not prio_candidates:
-            # Prefer non-dunder/non-private modules and files not already covered in seen_titles.
-            seen_blob = " ".join(seen_titles)
-            other_candidates.sort(
-                key=lambda c: (
-                    c.file in seen_blob or c.symbol.lower() in seen_blob,
-                    not c.file.startswith("src/"),
-                    c.file.endswith("shell_completion.py") or c.file.endswith("core.py"),
-                    c.file.endswith("/__init__.py") or c.file == "__init__.py" or c.file.rsplit("/", 1)[-1].startswith("_"),
-                    -c.score,
-                )
+        # Estimate target-file size from max observed end_line per file.
+        file_span: dict[str, int] = {}
+        for c in code_candidates:
+            file_span[c.file] = max(file_span.get(c.file, 0), int(c.end_line or 0))
+        rejected = {r.lower() for r in (rejected_targets or set())}
+        seen_blob = " ".join(seen_titles)
+
+        def _candidate_rank_key(c: Candidate) -> tuple:
+            f_size = file_span.get(c.file, 0)
+            sym_span = max(1, int(c.end_line or 0) - int(c.start_line or 0))
+            is_rejected = c.file.lower() in rejected or f"{c.file}:{c.symbol}".lower() in rejected
+            already_seen = c.file in seen_blob or c.symbol.lower() in seen_blob
+            is_private = c.file.endswith("/__init__.py") or c.file == "__init__.py" or c.file.rsplit("/", 1)[-1].startswith("_")
+            testability = (1 if c.covered_by else 0) + (c.coverage_pct / 100.0)
+            # Prefer non-rejected, unseen, src/ modules, bounded file size (<=350L), bounded symbol span, high testability & score.
+            return (
+                is_rejected,
+                already_seen,
+                not c.file.startswith("src/"),
+                f_size > 350,
+                is_private,
+                f_size // 100,
+                sym_span // 40,
+                -testability,
+                -c.score,
             )
-        ordered_candidates = prio_candidates + other_candidates
+
+        ordered_candidates = sorted(code_candidates, key=_candidate_rank_key)
+        prio_candidates: list[Candidate] = []
         # Pick up to 1-2 top candidates per distinct file so the proposer explores multiple modules.
         selected: list[Candidate] = []
         file_counts: dict[str, int] = {}

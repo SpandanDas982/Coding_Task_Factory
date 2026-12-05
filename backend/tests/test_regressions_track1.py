@@ -662,7 +662,7 @@ def test_g1_rejects_empty_test_evidence_on_stub_and_reference() -> None:
     )
     res_ref = FailPassGate().run(GateContext(bundle=bundle, sandbox=sb_empty_ref, llm=llm))
     assert res_ref.verdict == "fail"
-    assert res_ref.reason_code == "G1_REFERENCE_FAILED"
+    assert res_ref.reason_code in ("G1_REFERENCE_FAILED", "G1_MISSING_TEST_EVIDENCE")
 
 
 def test_g1_rejects_setup_error_without_behavioral_failure_on_stub() -> None:

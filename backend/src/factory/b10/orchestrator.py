@@ -30,7 +30,7 @@ from factory.b0.schemas import (
     TaskIdea,
 )
 
-RetryTarget = Literal["candidate", "idea", "spec", "reject"]
+RetryTarget = Literal["candidate", "idea", "spec", "tests_only", "reference_only", "infra_retry", "reject"]
 
 _BLOCKING_ERRORS = (
     BudgetExhaustedError,
@@ -65,6 +65,8 @@ def _all_gates_accepted(task_type: str, gate_results: list[GateResult]) -> bool:
 
 def route_retry_target(gate_results: list[GateResult]) -> RetryTarget:
     """Route a failed validation outcome to its permitted retry stage or 'reject'."""
+    if any(g.verdict == "error" for g in gate_results):
+        return "infra_retry"
     failed = [g for g in gate_results if g.verdict == "fail"]
     if not failed:
         return "reject"
@@ -76,6 +78,10 @@ def route_retry_target(gate_results: list[GateResult]) -> RetryTarget:
         for c in ("AMBIGUOUS_SPEC", "G6_UNSUPPORTED_ASSERTION", "G7_SECOND_SOLUTION_FAILED")
     ):
         return "idea"
+    if any(c in codes for c in ("G1_TEST_DEFECT", "G1_MISSING_TEST_EVIDENCE")):
+        return "tests_only"
+    if "G1_REFERENCE_FAILED" in codes:
+        return "reference_only"
     if any(
         c in codes
         for c in (
@@ -84,7 +90,6 @@ def route_retry_target(gate_results: list[GateResult]) -> RetryTarget:
             "WEAK_TESTS",
             "ARTIFACT_FAIL",
             "G1_STUB_DID_NOT_FAIL_BEHAVIORALLY",
-            "G1_REFERENCE_FAILED",
             "G2_REGRESSION_FAILED",
             "G3_NONDETERMINISTIC",
         )
@@ -424,6 +429,8 @@ class Orchestrator:
         arena_result = None
         history: list[dict[str, Any]] = []
         solver_feedback: str | None = None
+        test_feedback: str | None = None
+        infra_retried = False
         retry_time_s = 0.0
 
         while True:
@@ -477,7 +484,13 @@ class Orchestrator:
                         current_operation=f"Generating hidden tests for {task_id}",
                         event=f"{task_id}: generating hidden tests",
                     )
-                    tests = self._test_gen.generate(current_idea, spec, snapshot)
+                    gen_sig = inspect.signature(self._test_gen.generate)
+                    if "feedback" in gen_sig.parameters or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_sig.parameters.values()
+                    ):
+                        tests = self._test_gen.generate(current_idea, spec, snapshot, feedback=test_feedback)
+                    else:
+                        tests = self._test_gen.generate(current_idea, spec, snapshot)
 
                 bundle = TaskBundle(
                     run_id=run_id,
@@ -520,6 +533,16 @@ class Orchestrator:
                     retry_time_s += time.monotonic() - t_attempt_start
 
                 if any(g.verdict == "error" for g in gate_results):
+                    if not infra_retried and attempt <= max_retries:
+                        infra_retried = True
+                        history.append(
+                            {
+                                "attempt": attempt,
+                                "target": "infra_retry",
+                                "gates": [g.model_dump(mode="json") for g in gate_results],
+                            }
+                        )
+                        continue
                     return (
                         bundle.model_copy(
                             update={
@@ -614,6 +637,15 @@ class Orchestrator:
                     ref_patch = None
                     second_patch = None
                     tests = None
+                elif target == "tests_only":
+                    test_feedback = "; ".join(
+                        g.detail for g in gate_results if g.verdict == "fail" and g.detail
+                    ) or "Previous test suite failed pytest collection/setup."
+                    tests = None
+                elif target == "reference_only":
+                    solver_feedback = _build_safe_solver_feedback(gate_results)
+                    ref_patch = None
+                    second_patch = None
                 elif target == "spec":
                     if arena_result is not None and arena_result.witness_refs:
                         tests = self._test_gen.repair(spec, snapshot, tests, arena_result)

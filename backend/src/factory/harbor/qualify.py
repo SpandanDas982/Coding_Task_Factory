@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import fcntl
 import json
 import os
@@ -109,9 +110,31 @@ def _write_qualify_status(
 
 
 def verify_raw_harbor_evidence(out_dir: Path, expected_agent: str) -> tuple[bool, str]:
-    """Verify raw Harbor verifier artifacts (test-stdout.txt / ctrf.json) beyond reward summary."""
+    """Verify raw Harbor verifier artifacts (verdict.json, ctrf.json, test-stdout.txt) beyond reward summary."""
     if not out_dir.is_dir():
         return False, "missing_out_dir"
+
+    # Check verdict.json if present (emitted by exporter.py test.sh)
+    verdict_files = sorted(out_dir.glob("**/verdict.json"))
+    if verdict_files:
+        try:
+            verdict = json.loads(verdict_files[-1].read_text(encoding="utf-8"))
+            if verdict.get("infra_error"):
+                return False, "verdict_infra_error"
+            if int(verdict.get("regression_failed", 0) or 0) != 0:
+                return False, f"verdict_regression_failed({verdict.get('regression_failed')})"
+            feat_total = int(verdict.get("feature_total", 0) or 0)
+            feat_passed = int(verdict.get("feature_passed", 0) or 0)
+            if feat_total <= 0:
+                return False, "verdict_zero_feature_tests"
+            if expected_agent == "nop" and feat_passed >= feat_total:
+                return False, f"nop_no_feature_failures({feat_passed}/{feat_total})"
+            if expected_agent == "oracle" and feat_passed < feat_total:
+                return False, f"oracle_incomplete({feat_passed}/{feat_total})"
+            return True, f"verdict_verified({feat_passed}/{feat_total})"
+        except Exception as exc:
+            return False, f"verdict_parse_error:{exc}"
+
     # Check ctrf.json if present
     ctrf_files = sorted(out_dir.glob("**/ctrf.json"))
     if ctrf_files:
@@ -141,7 +164,7 @@ def verify_raw_harbor_evidence(out_dir: Path, expected_agent: str) -> tuple[bool
             return False, "oracle_stdout_error"
         return True, "stdout_verified"
 
-    return True, "no_raw_verifier_files"
+    return False, "missing_raw_verifier_files"
 
 
 def parse_harbor_result(out_dir: Path) -> tuple[float | None, int]:
@@ -215,7 +238,8 @@ def list_verified_harbor_tasks(harbor_dir: Path) -> list[str]:
         try:
             ev = json.loads(ev_path.read_text(encoding="utf-8"))
             if (
-                ev.get("nop_reward") == 0.0
+                isinstance(ev.get("nop_reward"), (int, float))
+                and 0.0 <= float(ev["nop_reward"]) < 1.0
                 and ev.get("nop_exceptions") == 0
                 and ev.get("oracle_reward") == 1.0
                 and ev.get("oracle_exceptions") == 0
@@ -224,6 +248,124 @@ def list_verified_harbor_tasks(harbor_dir: Path) -> list[str]:
         except Exception:
             continue
     return verified
+
+
+_REQUIRED_GATES = {"G1", "G2", "G3", "G4", "G5", "G6", "G7"}
+
+
+def discover_recoverable_bundles(
+    artifacts_dir: Path,
+    harbor_dir: Path,
+    base_sha: str,
+    store: FileStore,
+) -> list[tuple[str, str, Any]]:
+    """Discover eligible historical accepted Type B bundles not yet Harbor-verified."""
+    verified_names = set(list_verified_harbor_tasks(harbor_dir))
+    recoverable: list[tuple[str, str, Any]] = []
+    if not artifacts_dir.is_dir():
+        return recoverable
+    for run_dir in sorted(artifacts_dir.iterdir()):
+        tasks_dir = run_dir / "tasks"
+        manifest_path = run_dir / "manifest.json"
+        if not run_dir.is_dir() or not tasks_dir.is_dir() or not manifest_path.is_file():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if manifest.get("repo_sha") != base_sha:
+            continue
+        for task_path in sorted(tasks_dir.iterdir()):
+            if not task_path.is_dir() or not (task_path / "task.json").is_file():
+                continue
+            target_name = f"{run_dir.name}-{task_path.name}"
+            if target_name in verified_names:
+                continue
+            if not (task_path / "passport.json").is_file():
+                continue
+            try:
+                bundle = store.load_task(run_dir.name, task_path.name)
+            except Exception:
+                continue
+            if bundle.error is not None or bundle.idea.task_type != "B":
+                continue
+            passed_gates = {g.gate for g in bundle.gate_results if g.verdict == "pass"}
+            if not _REQUIRED_GATES.issubset(passed_gates):
+                continue
+            if any(g.verdict in ("fail", "error") for g in bundle.gate_results):
+                continue
+            recoverable.append((run_dir.name, task_path.name, bundle))
+    return recoverable
+
+
+def _export_and_verify_bundle(
+    *,
+    run_id: str,
+    task_id: str,
+    bundle: Any,
+    harbor_dir: Path,
+    workspace_root: Path,
+    repo_url: str,
+    base_sha: str,
+    license_name: str,
+    harbor_bin: str,
+    log_path: Path,
+    set_stage: Any,
+) -> bool:
+    """Export a task bundle to Harbor and verify both NOP and Oracle runs."""
+    ws_repo_path = workspace_root / run_id
+    repo_path = ws_repo_path if ws_repo_path.is_dir() else None
+    set_stage("export")
+    htask = export_harbor_task(
+        bundle,
+        harbor_dir,
+        repo_path=repo_path,
+        repo_url=repo_url,
+        base_commit=base_sha,
+        license_name=license_name,
+    )
+    set_stage("harbor_nop")
+    nop_out = Path(f"/tmp/harbor-{htask.name}-nop")
+    nop_r, nop_err = run_harbor_agent(htask, "nop", nop_out, harbor_bin)
+    nop_raw_ok, nop_raw_reason = verify_raw_harbor_evidence(nop_out, "nop")
+
+    set_stage("harbor_oracle")
+    ora_out = Path(f"/tmp/harbor-{htask.name}-oracle")
+    ora_r, ora_err = run_harbor_agent(htask, "oracle", ora_out, harbor_bin)
+    ora_raw_ok, ora_raw_reason = verify_raw_harbor_evidence(ora_out, "oracle")
+
+    _log_qualify(
+        log_path,
+        f"Harbor {htask.name}: nop={nop_r} (err={nop_err}, raw={nop_raw_reason}), "
+        f"oracle={ora_r} (err={ora_err}, raw={ora_raw_reason})",
+    )
+    if (
+        nop_r is not None
+        and 0.0 <= nop_r < 1.0
+        and nop_err == 0
+        and nop_raw_ok
+        and ora_r == 1.0
+        and ora_err == 0
+        and ora_raw_ok
+    ):
+        (htask / "harbor_evidence.json").write_text(
+            json.dumps(
+                {
+                    "run_id": run_id,
+                    "task_id": task_id,
+                    "nop_reward": nop_r,
+                    "nop_exceptions": nop_err,
+                    "nop_raw_check": nop_raw_reason,
+                    "oracle_reward": ora_r,
+                    "oracle_exceptions": ora_err,
+                    "oracle_raw_check": ora_raw_reason,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        return True
+    return False
 
 
 def run_qualification_loop(
@@ -239,6 +381,7 @@ def run_qualification_loop(
     workspace_root: Path = Path("/tmp/ctf-click-ws"),
     harbor_bin: str = "backend/.venv/bin/harbor",
     heartbeat_interval_s: float = 10.0,
+    recover_only: bool = False,
 ) -> list[str]:
     """Run bounded Type B generation and Harbor verification until target_count tasks qualify."""
     load_dotenv("backend/.env")
@@ -338,141 +481,106 @@ def run_qualification_loop(
         terminal_status = "exhausted"
 
         try:
-            for attempt in range(1, max_attempts + 1):
-                current_attempt = attempt
+            # Phase 0: Recover any eligible historical accepted bundles before calling run_pipeline().
+            recoverable = discover_recoverable_bundles(artifacts_dir, harbor_dir, base_sha, store)
+            if recoverable:
+                _log_qualify(log_path, f"Discovered {len(recoverable)} recoverable accepted bundle(s).")
+            for rec_run_id, rec_task_id, rec_bundle in recoverable:
                 if len(qualified) >= target_count:
-                    exit_reason = "target_reached"
-                    terminal_status = "completed"
                     break
-                remaining = overall_wall_time_s - (time.monotonic() - start_t)
-                if remaining <= 60:
-                    _log_qualify(log_path, "Overall qualification wall-time budget exhausted.")
-                    exit_reason = "wall_time_exhausted"
-                    terminal_status = "exhausted"
-                    break
-
-                deficit = target_count - len(qualified)
-                run_id = f"click-h4-{int(time.time())}-{os.urandom(2).hex()}"
-                current_run_id = run_id
                 with state_lock:
-                    state["attempt"] = attempt
-                    state["run_id"] = run_id
-                _log_qualify(log_path, f"\n--- Attempt {attempt}/{max_attempts}: {run_id} (deficit={deficit}) ---")
-                _persist_running(stage="pipeline")
-
-                summary = run_pipeline(
-                    repo_url=repo_url,
-                    repo_sha=base_sha,
-                    run_id=run_id,
+                    state["run_id"] = rec_run_id
+                current_run_id = rec_run_id
+                if _export_and_verify_bundle(
+                    run_id=rec_run_id,
+                    task_id=rec_task_id,
+                    bundle=rec_bundle,
+                    harbor_dir=harbor_dir,
                     workspace_root=workspace_root,
-                    artifacts_dir=artifacts_dir,
-                    task_type="B",
-                    tasks=min(deficit, 2),
-                    budgets=BudgetConfig(
-                        max_calls=80,
-                        max_tokens=400000,
-                        max_wall_time_s=int(min(2400, remaining)),
-                        max_sandbox_ops=80,
-                        max_retries_per_task=2,
-                    ),
-                    progress_callback=_on_progress,
-                )
-                _log_qualify(
-                    log_path,
-                    f"Run {run_id}: proposed={summary.proposed} accepted={summary.accepted} "
-                    f"rejected={summary.rejected} errored={summary.errored} tokens={summary.tokens_used}",
-                )
+                    repo_url=repo_url,
+                    base_sha=base_sha,
+                    license_name=license_name,
+                    harbor_bin=harbor_bin,
+                    log_path=log_path,
+                    set_stage=lambda s: _persist_running(stage=s),
+                ):
+                    qualified = list_verified_harbor_tasks(harbor_dir)
 
-                if summary.accepted > 0:
-                    run_dir = store._run_dir(run_id)
-                    ws_repo_path = workspace_root / run_id
-                    repo_path = ws_repo_path if ws_repo_path.is_dir() else None
-                    for task_path in sorted((run_dir / "tasks").iterdir()):
-                        if not task_path.is_dir():
-                            continue
-                        bundle = store.load_task(run_id, task_path.name)
-                        if bundle.error is not None or any(g.verdict in ("fail", "error") for g in bundle.gate_results):
-                            continue
-                        _write_qualify_status(
-                            status_path,
-                            status="running",
-                            current_stage="export",
-                            attempt=attempt,
-                            max_attempts=max_attempts,
-                            run_id=run_id,
-                            qualified=qualified,
-                            target_count=target_count,
-                        )
-                        htask = export_harbor_task(
-                            bundle,
-                            harbor_dir,
-                            repo_path=repo_path,
-                            repo_url=repo_url,
-                            base_commit=base_sha,
-                            license_name=license_name,
-                        )
-                        _write_qualify_status(
-                            status_path,
-                            status="running",
-                            current_stage="harbor_nop",
-                            attempt=attempt,
-                            max_attempts=max_attempts,
-                            run_id=run_id,
-                            qualified=qualified,
-                            target_count=target_count,
-                        )
-                        nop_out = Path(f"/tmp/harbor-{htask.name}-nop")
-                        nop_r, nop_err = run_harbor_agent(htask, "nop", nop_out, harbor_bin)
-                        nop_raw_ok, nop_raw_reason = verify_raw_harbor_evidence(nop_out, "nop")
+            if recover_only:
+                exit_reason = "target_reached" if len(qualified) >= target_count else "recover_only_complete"
+                terminal_status = "completed" if len(qualified) >= target_count else "exhausted"
+            else:
+                for attempt in range(1, max_attempts + 1):
+                    current_attempt = attempt
+                    if len(qualified) >= target_count:
+                        exit_reason = "target_reached"
+                        terminal_status = "completed"
+                        break
+                    remaining = overall_wall_time_s - (time.monotonic() - start_t)
+                    if remaining <= 60:
+                        _log_qualify(log_path, "Overall qualification wall-time budget exhausted.")
+                        exit_reason = "wall_time_exhausted"
+                        terminal_status = "exhausted"
+                        break
 
-                        _write_qualify_status(
-                            status_path,
-                            status="running",
-                            current_stage="harbor_oracle",
-                            attempt=attempt,
-                            max_attempts=max_attempts,
-                            run_id=run_id,
-                            qualified=qualified,
-                            target_count=target_count,
-                        )
-                        ora_out = Path(f"/tmp/harbor-{htask.name}-oracle")
-                        ora_r, ora_err = run_harbor_agent(htask, "oracle", ora_out, harbor_bin)
-                        ora_raw_ok, ora_raw_reason = verify_raw_harbor_evidence(ora_out, "oracle")
+                    deficit = target_count - len(qualified)
+                    run_id = f"click-h4-{int(time.time())}-{os.urandom(2).hex()}"
+                    current_run_id = run_id
+                    with state_lock:
+                        state["attempt"] = attempt
+                        state["run_id"] = run_id
+                    _log_qualify(log_path, f"\n--- Attempt {attempt}/{max_attempts}: {run_id} (deficit={deficit}) ---")
+                    _persist_running(stage="pipeline")
 
-                        _log_qualify(
-                            log_path,
-                            f"Harbor {htask.name}: nop={nop_r} (err={nop_err}, raw={nop_raw_reason}), "
-                            f"oracle={ora_r} (err={ora_err}, raw={ora_raw_reason})",
-                        )
-                        if (
-                            nop_r == 0.0
-                            and nop_err == 0
-                            and nop_raw_ok
-                            and ora_r == 1.0
-                            and ora_err == 0
-                            and ora_raw_ok
-                        ):
-                            (htask / "harbor_evidence.json").write_text(
-                                json.dumps(
-                                    {
-                                        "run_id": run_id,
-                                        "task_id": task_path.name,
-                                        "nop_reward": nop_r,
-                                        "nop_exceptions": nop_err,
-                                        "nop_raw_check": nop_raw_reason,
-                                        "oracle_reward": ora_r,
-                                        "oracle_exceptions": ora_err,
-                                        "oracle_raw_check": ora_raw_reason,
-                                    },
-                                    indent=2,
-                                ),
-                                encoding="utf-8",
-                            )
-                            qualified = list_verified_harbor_tasks(harbor_dir)
-                        if len(qualified) >= target_count:
-                            exit_reason = "target_reached"
-                            terminal_status = "completed"
-                            break
+                    summary = run_pipeline(
+                        repo_url=repo_url,
+                        repo_sha=base_sha,
+                        run_id=run_id,
+                        workspace_root=workspace_root,
+                        artifacts_dir=artifacts_dir,
+                        task_type="B",
+                        tasks=min(deficit, 2),
+                        budgets=BudgetConfig(
+                            max_calls=80,
+                            max_tokens=400000,
+                            max_wall_time_s=int(min(2400, remaining)),
+                            max_sandbox_ops=80,
+                            max_retries_per_task=2,
+                        ),
+                        progress_callback=_on_progress,
+                    )
+                    _log_qualify(
+                        log_path,
+                        f"Run {run_id}: proposed={summary.proposed} accepted={summary.accepted} "
+                        f"rejected={summary.rejected} errored={summary.errored} tokens={summary.tokens_used}",
+                    )
+
+                    if summary.accepted > 0:
+                        run_dir = store._run_dir(run_id)
+                        for task_path in sorted((run_dir / "tasks").iterdir()):
+                            if not task_path.is_dir():
+                                continue
+                            bundle = store.load_task(run_id, task_path.name)
+                            if bundle.error is not None or any(g.verdict in ("fail", "error") for g in bundle.gate_results):
+                                continue
+                            if _export_and_verify_bundle(
+                                run_id=run_id,
+                                task_id=task_path.name,
+                                bundle=bundle,
+                                harbor_dir=harbor_dir,
+                                workspace_root=workspace_root,
+                                repo_url=repo_url,
+                                base_sha=base_sha,
+                                license_name=license_name,
+                                harbor_bin=harbor_bin,
+                                log_path=log_path,
+                                set_stage=lambda s: _persist_running(stage=s),
+                            ):
+                                qualified = list_verified_harbor_tasks(harbor_dir)
+                            if len(qualified) >= target_count:
+                                exit_reason = "target_reached"
+                                terminal_status = "completed"
+                                break
 
             if len(qualified) >= target_count:
                 exit_reason = "target_reached"
@@ -518,6 +626,10 @@ def run_qualification_loop(
 
 
 if __name__ == "__main__":
-    result = run_qualification_loop()
+    parser = argparse.ArgumentParser(description="Harbor qualification runner")
+    parser.add_argument("--recover-only", action="store_true", help="Verify historical accepted bundles without LLM inference")
+    parser.add_argument("--target-count", type=int, default=5)
+    args = parser.parse_args()
+    result = run_qualification_loop(target_count=args.target_count, recover_only=args.recover_only)
     print(f"FINAL VERIFIED ({len(result)}): {result}")
-    sys.exit(0 if len(result) >= 5 else 1)
+    sys.exit(0 if len(result) >= args.target_count else 1)

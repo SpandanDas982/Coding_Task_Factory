@@ -86,7 +86,23 @@ class TestGenerator:
             },
         ]
         result = self._llm.complete("TEST_WRITER", messages, schema=TestSuite)
-        return _parse_suite(result.content, result.parsed)
+        try:
+            return _parse_suite(result.content, result.parsed)
+        except SchemaValidationError as exc:
+            repair_messages = [
+                *messages,
+                {"role": "assistant", "content": result.content or "{}"},
+                {
+                    "role": "user",
+                    "content": (
+                        f"Your previous TestSuite output failed validation: {exc}. "
+                        "Fix ONLY the syntax or JSON schema issue and return a valid JSON TestSuite "
+                        "with files under 'tests/', test_ids, and requirement_map."
+                    ),
+                },
+            ]
+            repaired = self._llm.complete("TEST_WRITER", repair_messages, schema=TestSuite)
+            return _parse_suite(repaired.content, repaired.parsed)
 
     def repair(
         self,
