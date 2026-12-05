@@ -111,22 +111,26 @@ __CTF_TEST_EOF__
 
 REGRESSION_RC=0
 pytest -q --ignore='tests/test_generated.py' --junitxml=/logs/verifier/regression_junit.xml > /logs/verifier/regression.log 2>&1 || REGRESSION_RC=$?
+P2P_RC=0
+pytest -q 'tests/test_generated.py' -k 'test_read_config_reads_aliases_from_file or test_missing_env_var_keeps_file_value or test_nonexistent_config_file_leaves_aliases_unchanged or test_empty_aliases_section_leaves_aliases_unchanged or test_read_config_signature_is_preserved or test_other_config_methods_are_still_available or test_empty_env_var_keeps_file_value' --junitxml=/logs/verifier/p2p_junit.xml >> /logs/verifier/regression.log 2>&1 || P2P_RC=$?
 FEATURE_RC=0
-pytest -q 'tests/test_generated.py' --junitxml=/logs/verifier/feature_junit.xml > /logs/verifier/feature.log 2>&1 || FEATURE_RC=$?
+pytest -q 'tests/test_generated.py' -k 'not (test_read_config_reads_aliases_from_file or test_missing_env_var_keeps_file_value or test_nonexistent_config_file_leaves_aliases_unchanged or test_empty_aliases_section_leaves_aliases_unchanged or test_read_config_signature_is_preserved or test_other_config_methods_are_still_available or test_empty_env_var_keeps_file_value)' --junitxml=/logs/verifier/feature_junit.xml > /logs/verifier/feature.log 2>&1 || FEATURE_RC=$?
 python3 - <<'__CTF_REWARD_PY__'
 import json, xml.etree.ElementTree as ET
 from pathlib import Path
 reg_xml = Path('/logs/verifier/regression_junit.xml')
+p2p_xml = Path('/logs/verifier/p2p_junit.xml')
 feat_xml = Path('/logs/verifier/feature_junit.xml')
-infra_error = (not reg_xml.is_file()) or (not feat_xml.is_file())
+infra_error = (not reg_xml.is_file()) or (not p2p_xml.is_file()) or (not feat_xml.is_file())
 reg_failed = 0
 feat_total = 0
 feat_passed = 0
 if not infra_error:
     try:
-        r_root = ET.parse(reg_xml).getroot()
-        for ts in r_root.iter('testsuite'):
-            reg_failed += int(ts.attrib.get('failures', 0)) + int(ts.attrib.get('errors', 0))
+        for rx in (reg_xml, p2p_xml):
+            r_root = ET.parse(rx).getroot()
+            for ts in r_root.iter('testsuite'):
+                reg_failed += int(ts.attrib.get('failures', 0)) + int(ts.attrib.get('errors', 0))
         f_root = ET.parse(feat_xml).getroot()
         for ts in f_root.iter('testsuite'):
             t = int(ts.attrib.get('tests', 0))

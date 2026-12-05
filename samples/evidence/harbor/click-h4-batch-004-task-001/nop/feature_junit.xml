@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="6" skipped="0" tests="6" time="0.031" timestamp="2026-12-05T23:18:11.322335+00:00" hostname="5403f77cf337"><testcase classname="tests.test_generated" name="test_storage_none_silent_true_returns_none" time="0.000"><failure message="TypeError: get_current_context() got an unexpected keyword argument 'storage'">def test_storage_none_silent_true_returns_none():
+&gt;       assert get_current_context(storage=lambda: None, silent=True) is None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:17: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_storage_none_silent_false_raises_runtime_error" time="0.000"><failure message="TypeError: get_current_context() got an unexpected keyword argument 'storage'">def test_storage_none_silent_false_raises_runtime_error():
+        with pytest.raises(RuntimeError):
+&gt;           get_current_context(storage=lambda: None, silent=False)
+E           TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:22: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_storage_returning_context_returns_that_context" time="0.000"><failure message="TypeError: get_current_context() got an unexpected keyword argument 'storage'">def test_storage_returning_context_returns_that_context():
+        ctx = Context(Command('test'))
+&gt;       assert get_current_context(storage=lambda: ctx) is ctx
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:27: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_storage_can_be_passed_as_second_positional_argument" time="0.000"><failure message="TypeError: get_current_context() takes from 0 to 1 positional arguments but 2 were given">def test_storage_can_be_passed_as_second_positional_argument():
+        ctx = Context(Command('test'))
+&gt;       assert get_current_context(False, lambda: ctx) is ctx
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() takes from 0 to 1 positional arguments but 2 were given
+
+tests/test_generated.py:32: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_storage_takes_precedence_over_thread_local_context_when_returning_none" time="0.000"><failure message="TypeError: get_current_context() got an unexpected keyword argument 'storage'">def test_storage_takes_precedence_over_thread_local_context_when_returning_none():
+        thread_ctx = Context(Command('thread'))
+        push_context(thread_ctx)
+&gt;       assert get_current_context(storage=lambda: None, silent=True) is None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:38: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_storage_takes_precedence_over_thread_local_context_when_returning_context" time="0.000"><failure message="TypeError: get_current_context() got an unexpected keyword argument 'storage'">def test_storage_takes_precedence_over_thread_local_context_when_returning_context():
+        thread_ctx = Context(Command('thread'))
+        storage_ctx = Context(Command('storage'))
+        push_context(thread_ctx)
+&gt;       assert get_current_context(storage=lambda: storage_ctx) is storage_ctx
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:45: TypeError</failure></testcase></testsuite></testsuites>

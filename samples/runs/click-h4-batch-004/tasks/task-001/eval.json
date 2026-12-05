@@ -1,0 +1,1 @@
+[{"attempts":1,"evaluation_policy":"strict","model":"Qwen/Qwen3-30B-A3B-Instruct-2507","resolved":false,"role":"WEAK","status":"completed","time_s":69.4078,"tokens":2190},{"attempts":1,"evaluation_policy":"strict","model":"MiniMaxAI/MiniMax-M3.1-Flash","resolved":false,"role":"STRONG","status":"completed","time_s":58.5073,"tokens":2705}]

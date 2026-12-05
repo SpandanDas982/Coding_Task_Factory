@@ -1,0 +1,97 @@
+FFFFFF                                                                   [100%]
+=================================== FAILURES ===================================
+_______ test_pass_obj_storage_key_parameter_is_optional_str_default_obj ________
+
+    def test_pass_obj_storage_key_parameter_is_optional_str_default_obj():
+        sig = inspect.signature(pass_obj)
+>       assert 'storage_key' in sig.parameters
+E       assert 'storage_key' in mappingproxy(OrderedDict({'f': <Parameter "f: 't.Callable[te.Concatenate[T, P], R]'">}))
+E        +  where mappingproxy(OrderedDict({'f': <Parameter "f: 't.Callable[te.Concatenate[T, P], R]'">})) = <Signature (f: 't.Callable[te.Concatenate[T, P], R]') -> 't.Callable[P, R]'>.parameters
+
+tests/test_generated.py:13: AssertionError
+_______________ test_pass_obj_uses_custom_storage_key_attribute ________________
+
+    def test_pass_obj_uses_custom_storage_key_attribute():
+        ctx = _make_context()
+        sentinel = object()
+        setattr(ctx, 'custom_key', sentinel)
+        ctx.obj = object()
+    
+        def f(obj):
+            return obj
+    
+>       decorated = pass_obj(f, storage_key='custom_key')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:29: TypeError
+_________ test_pass_obj_custom_storage_key_passes_arguments_and_kwargs _________
+
+    def test_pass_obj_custom_storage_key_passes_arguments_and_kwargs():
+        ctx = _make_context()
+        sentinel = object()
+        setattr(ctx, 'custom_key', sentinel)
+    
+        def f(obj, value, extra=0):
+            return obj, value, extra
+    
+>       decorated = pass_obj(f, storage_key='custom_key')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:42: TypeError
+______ test_pass_obj_custom_storage_key_accepts_valid_callable_signature _______
+
+    def test_pass_obj_custom_storage_key_accepts_valid_callable_signature():
+        ctx = _make_context()
+        sentinel = object()
+        setattr(ctx, 'custom_key', sentinel)
+    
+        def f(obj, *args, **kwargs):
+            return obj, args, kwargs
+    
+>       decorated = pass_obj(f, storage_key='custom_key')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:55: TypeError
+____________ test_pass_obj_storage_key_obj_matches_default_behavior ____________
+
+    def test_pass_obj_storage_key_obj_matches_default_behavior():
+        ctx = _make_context()
+        sentinel = object()
+        ctx.obj = sentinel
+    
+        def f(obj):
+            return obj
+    
+        default_decorated = pass_obj(f)
+>       explicit_decorated = pass_obj(f, storage_key='obj')
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:82: TypeError
+_______ test_pass_obj_storage_key_empty_string_retrieves_empty_attribute _______
+
+    def test_pass_obj_storage_key_empty_string_retrieves_empty_attribute():
+        ctx = _make_context()
+        sentinel = object()
+        setattr(ctx, '', sentinel)
+    
+        def f(obj):
+            return obj
+    
+>       decorated = pass_obj(f, storage_key='')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:96: TypeError
+------------- generated xml file: /logs/verifier/feature_junit.xml -------------
+=========================== short test summary info ============================
+FAILED tests/test_generated.py::test_pass_obj_storage_key_parameter_is_optional_str_default_obj
+FAILED tests/test_generated.py::test_pass_obj_uses_custom_storage_key_attribute
+FAILED tests/test_generated.py::test_pass_obj_custom_storage_key_passes_arguments_and_kwargs
+FAILED tests/test_generated.py::test_pass_obj_custom_storage_key_accepts_valid_callable_signature
+FAILED tests/test_generated.py::test_pass_obj_storage_key_obj_matches_default_behavior
+FAILED tests/test_generated.py::test_pass_obj_storage_key_empty_string_retrieves_empty_attribute
+6 failed, 4 deselected in 0.03s

@@ -1,7 +1,0 @@
-{
-  "run_id": "click-h4-batch-001",
-  "task_id": "task-001",
-  "repo_url": "https://github.com/pallets/click.git",
-  "base_commit": "c06d2d0a6aee6bcc50bd8257be2a4a592f4e75d0",
-  "license": "BSD-3-Clause"
-}

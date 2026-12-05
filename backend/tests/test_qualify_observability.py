@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from factory.harbor.qualify import (
+    _compute_package_sha256,
+    list_verified_harbor_tasks,
     reconcile_stale_status,
     run_qualification_loop,
     verify_raw_harbor_evidence,
@@ -100,3 +102,30 @@ def test_verify_raw_harbor_evidence_ctrf(tmp_path: Path) -> None:
 
     ok_ora, _ = verify_raw_harbor_evidence(tmp_path, "oracle")
     assert ok_ora
+
+
+def test_list_verified_harbor_tasks_checks_hash_and_diversity(tmp_path: Path) -> None:
+    t1 = tmp_path / "task-a"
+    t2 = tmp_path / "task-b"
+    for d, title in [(t1, "# Feature Alpha"), (t2, "# Feature Alpha")]:
+        d.mkdir(parents=True)
+        (d / "instruction.md").write_text(f"{title}\n", encoding="utf-8")
+        (d / "harbor_evidence.json").write_text(
+            json.dumps(
+                {
+                    "package_sha256": _compute_package_sha256(d),
+                    "nop_reward": 0.0,
+                    "nop_exceptions": 0,
+                    "nop_raw_check": "verdict_verified(0/3)",
+                    "oracle_reward": 1.0,
+                    "oracle_exceptions": 0,
+                    "oracle_raw_check": "verdict_verified(3/3)",
+                }
+            ),
+            encoding="utf-8",
+        )
+    # Duplicate feature title rejected
+    assert list_verified_harbor_tasks(tmp_path) == ["task-a"]
+    # Tampered file invalidates package_sha256
+    (t1 / "instruction.md").write_text("# Tampered\n", encoding="utf-8")
+    assert list_verified_harbor_tasks(tmp_path) == ["task-b"]

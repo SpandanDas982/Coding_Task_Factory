@@ -1,8 +1,11 @@
 {
   "run_id": "click-h4-batch-004",
   "task_id": "task-001",
+  "package_sha256": "023cd33368639e17123b65d22956c3d14e2dc17dca07115b4dcd0fdbd581ffb3",
   "nop_reward": 0.0,
   "nop_exceptions": 0,
+  "nop_raw_check": "verdict_verified(0/6)",
   "oracle_reward": 1.0,
-  "oracle_exceptions": 0
+  "oracle_exceptions": 0,
+  "oracle_raw_check": "verdict_verified(6/6)"
 }

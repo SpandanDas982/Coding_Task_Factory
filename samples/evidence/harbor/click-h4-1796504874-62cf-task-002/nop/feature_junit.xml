@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="6" skipped="0" tests="6" time="0.032" timestamp="2026-12-05T23:16:38.098718+00:00" hostname="d61a631a2ba5"><testcase classname="tests.test_generated" name="test_pass_obj_storage_key_parameter_is_optional_str_default_obj" time="0.001"><failure message="assert 'storage_key' in mappingproxy(OrderedDict({'f': &lt;Parameter &quot;f: 't.Callable[te.Concatenate[T, P], R]'&quot;&gt;}))&#10; +  where mappingproxy(OrderedDict({'f': &lt;Parameter &quot;f: 't.Callable[te.Concatenate[T, P], R]'&quot;&gt;})) = &lt;Signature (f: 't.Callable[te.Concatenate[T, P], R]') -&gt; 't.Callable[P, R]'&gt;.parameters">def test_pass_obj_storage_key_parameter_is_optional_str_default_obj():
+        sig = inspect.signature(pass_obj)
+&gt;       assert 'storage_key' in sig.parameters
+E       assert 'storage_key' in mappingproxy(OrderedDict({'f': &lt;Parameter "f: 't.Callable[te.Concatenate[T, P], R]'"&gt;}))
+E        +  where mappingproxy(OrderedDict({'f': &lt;Parameter "f: 't.Callable[te.Concatenate[T, P], R]'"&gt;})) = &lt;Signature (f: 't.Callable[te.Concatenate[T, P], R]') -&gt; 't.Callable[P, R]'&gt;.parameters
+
+tests/test_generated.py:13: AssertionError</failure></testcase><testcase classname="tests.test_generated" name="test_pass_obj_uses_custom_storage_key_attribute" time="0.000"><failure message="TypeError: pass_obj() got an unexpected keyword argument 'storage_key'">def test_pass_obj_uses_custom_storage_key_attribute():
+        ctx = _make_context()
+        sentinel = object()
+        setattr(ctx, 'custom_key', sentinel)
+        ctx.obj = object()
+    
+        def f(obj):
+            return obj
+    
+&gt;       decorated = pass_obj(f, storage_key='custom_key')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:29: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_pass_obj_custom_storage_key_passes_arguments_and_kwargs" time="0.000"><failure message="TypeError: pass_obj() got an unexpected keyword argument 'storage_key'">def test_pass_obj_custom_storage_key_passes_arguments_and_kwargs():
+        ctx = _make_context()
+        sentinel = object()
+        setattr(ctx, 'custom_key', sentinel)
+    
+        def f(obj, value, extra=0):
+            return obj, value, extra
+    
+&gt;       decorated = pass_obj(f, storage_key='custom_key')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:42: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_pass_obj_custom_storage_key_accepts_valid_callable_signature" time="0.000"><failure message="TypeError: pass_obj() got an unexpected keyword argument 'storage_key'">def test_pass_obj_custom_storage_key_accepts_valid_callable_signature():
+        ctx = _make_context()
+        sentinel = object()
+        setattr(ctx, 'custom_key', sentinel)
+    
+        def f(obj, *args, **kwargs):
+            return obj, args, kwargs
+    
+&gt;       decorated = pass_obj(f, storage_key='custom_key')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:55: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_pass_obj_storage_key_obj_matches_default_behavior" time="0.000"><failure message="TypeError: pass_obj() got an unexpected keyword argument 'storage_key'">def test_pass_obj_storage_key_obj_matches_default_behavior():
+        ctx = _make_context()
+        sentinel = object()
+        ctx.obj = sentinel
+    
+        def f(obj):
+            return obj
+    
+        default_decorated = pass_obj(f)
+&gt;       explicit_decorated = pass_obj(f, storage_key='obj')
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:82: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_pass_obj_storage_key_empty_string_retrieves_empty_attribute" time="0.000"><failure message="TypeError: pass_obj() got an unexpected keyword argument 'storage_key'">def test_pass_obj_storage_key_empty_string_retrieves_empty_attribute():
+        ctx = _make_context()
+        sentinel = object()
+        setattr(ctx, '', sentinel)
+    
+        def f(obj):
+            return obj
+    
+&gt;       decorated = pass_obj(f, storage_key='')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: pass_obj() got an unexpected keyword argument 'storage_key'
+
+tests/test_generated.py:96: TypeError</failure></testcase></testsuite></testsuites>

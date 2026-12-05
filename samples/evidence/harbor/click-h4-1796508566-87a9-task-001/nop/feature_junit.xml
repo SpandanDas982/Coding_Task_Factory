@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="10" skipped="0" tests="10" time="0.045" timestamp="2026-12-05T23:17:24.712281+00:00" hostname="712a5db7c596"><testcase classname="tests.test_generated" name="test_make_pass_decorator_accepts_context_storage_parameter" time="0.000"><failure message="assert 'context_storage' in mappingproxy(OrderedDict({'object_type': &lt;Parameter &quot;object_type: 'type[T]'&quot;&gt;, 'ensure': &lt;Parameter &quot;ensure: 'bool' = False&quot;&gt;}))&#10; +  where mappingproxy(OrderedDict({'object_type': &lt;Parameter &quot;object_type: 'type[T]'&quot;&gt;, 'ensure': &lt;Parameter &quot;ensure: 'bool' = False&quot;&gt;})) = &lt;Signature (object_type: 'type[T]', ensure: 'bool' = False) -&gt; 't.Callable[[t.Callable[te.Concatenate[T, P], R]], t.Callable[P, R]]'&gt;.parameters">def test_make_pass_decorator_accepts_context_storage_parameter():
+        sig = inspect.signature(make_pass_decorator)
+&gt;       assert 'context_storage' in sig.parameters
+E       assert 'context_storage' in mappingproxy(OrderedDict({'object_type': &lt;Parameter "object_type: 'type[T]'"&gt;, 'ensure': &lt;Parameter "ensure: 'bool' = False"&gt;}))
+E        +  where mappingproxy(OrderedDict({'object_type': &lt;Parameter "object_type: 'type[T]'"&gt;, 'ensure': &lt;Parameter "ensure: 'bool' = False"&gt;})) = &lt;Signature (object_type: 'type[T]', ensure: 'bool' = False) -&gt; 't.Callable[[t.Callable[te.Concatenate[T, P], R]], t.Callable[P, R]]'&gt;.parameters
+
+tests/test_generated.py:15: AssertionError</failure></testcase><testcase classname="tests.test_generated" name="test_context_storage_parameter_has_callable_annotation" time="0.000"><failure message="KeyError: 'context_storage'">def test_context_storage_parameter_has_callable_annotation():
+        sig = inspect.signature(make_pass_decorator)
+&gt;       annotation = str(sig.parameters['context_storage'].annotation)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'context_storage'
+
+tests/test_generated.py:23: KeyError</failure></testcase><testcase classname="tests.test_generated" name="test_make_pass_decorator_signature_preserves_existing_parameters_and_annotations" time="0.000"><failure message="AssertionError: assert ['object_type', 'ensure'] == ['object_type...text_storage']&#10;  &#10;  Right contains one more item: 'context_storage'&#10;  Use -v to get more diff">def test_make_pass_decorator_signature_preserves_existing_parameters_and_annotations():
+        sig = inspect.signature(make_pass_decorator)
+        params = list(sig.parameters.values())
+&gt;       assert [p.name for p in params] == ['object_type', 'ensure', 'context_storage']
+E       AssertionError: assert ['object_type', 'ensure'] == ['object_type...text_storage']
+E         
+E         Right contains one more item: 'context_storage'
+E         Use -v to get more diff
+
+tests/test_generated.py:31: AssertionError</failure></testcase><testcase classname="tests.test_generated" name="test_custom_context_storage_used_instead_of_find_object" time="0.000"><failure message="TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'">def test_custom_context_storage_used_instead_of_find_object():
+&gt;       decorator = make_pass_decorator(str, context_storage=lambda ctx: 'custom')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:41: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_custom_context_storage_used_instead_of_ensure_object" time="0.000"><failure message="TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'">def test_custom_context_storage_used_instead_of_ensure_object():
+&gt;       decorator = make_pass_decorator(str, ensure=True, context_storage=lambda ctx: 'custom')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:55: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_context_storage_returning_none_raises_runtime_error" time="0.000"><failure message="TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'">def test_context_storage_returning_none_raises_runtime_error():
+&gt;       decorator = make_pass_decorator(str, context_storage=lambda ctx: None)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:111: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_context_storage_returning_custom_string_with_ensure_false_returns_custom" time="0.000"><failure message="TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'">def test_context_storage_returning_custom_string_with_ensure_false_returns_custom():
+&gt;       decorator = make_pass_decorator(str, ensure=False, context_storage=lambda ctx: 'custom')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:125: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_context_storage_lambda_ctx_obj_is_valid" time="0.000"><failure message="TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'">def test_context_storage_lambda_ctx_obj_is_valid():
+&gt;       decorator = make_pass_decorator(str, context_storage=lambda ctx: ctx.obj)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:139: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_context_storage_lambda_ctx_find_object_behaves_like_default" time="0.000"><failure message="TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'">def test_context_storage_lambda_ctx_find_object_behaves_like_default():
+&gt;       decorator = make_pass_decorator(str, context_storage=lambda ctx: ctx.find_object(str))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:153: TypeError</failure></testcase><testcase classname="tests.test_generated" name="test_context_storage_receives_current_context_as_only_argument" time="0.000"><failure message="TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'">def test_context_storage_receives_current_context_as_only_argument():
+        received = []
+    
+        def storage(ctx):
+            received.append(ctx)
+            return 'x'
+    
+&gt;       decorator = make_pass_decorator(str, context_storage=storage)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:173: TypeError</failure></testcase></testsuite></testsuites>

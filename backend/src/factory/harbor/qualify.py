@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import signal
@@ -226,23 +227,44 @@ def run_harbor_agent(task_dir: Path, agent: str, out_dir: Path, harbor_bin: str 
     return parse_harbor_result(out_dir)
 
 
+def _compute_package_sha256(task_dir: Path) -> str:
+    """Compute a deterministic SHA-256 digest over all files in a Harbor task directory."""
+    h = hashlib.sha256()
+    for f in sorted(task_dir.rglob("*")):
+        if f.is_file() and f.name != "harbor_evidence.json":
+            h.update(f.relative_to(task_dir).as_posix().encode("utf-8"))
+            h.update(f.read_bytes())
+    return h.hexdigest()
+
+
 def list_verified_harbor_tasks(harbor_dir: Path) -> list[str]:
-    """Return task names that have verified nop=0.0 and oracle=1.0 in harbor_evidence.json."""
+    """Return task names that have verified nop=0.0, oracle=1.0, valid package hash, and distinct features."""
     if not harbor_dir.is_dir():
         return []
     verified: list[str] = []
+    seen_features: set[str] = set()
     for p in sorted(harbor_dir.iterdir()):
         ev_path = p / "harbor_evidence.json"
         if not p.is_dir() or not ev_path.is_file():
             continue
         try:
             ev = json.loads(ev_path.read_text(encoding="utf-8"))
+            expected_sha = ev.get("package_sha256")
+            if expected_sha and expected_sha != _compute_package_sha256(p):
+                continue
+            if ev.get("nop_raw_check") == "missing_raw_verifier_files" or ev.get("oracle_raw_check") == "missing_raw_verifier_files":
+                continue
+            inst_path = p / "instruction.md"
+            feat_key = inst_path.read_text(encoding="utf-8").splitlines()[0].strip().lower() if inst_path.is_file() else p.name
+            if feat_key in seen_features:
+                continue
             if (
                 ev.get("nop_reward") == 0.0
                 and ev.get("nop_exceptions") == 0
                 and ev.get("oracle_reward") == 1.0
                 and ev.get("oracle_exceptions") == 0
             ):
+                seen_features.add(feat_key)
                 verified.append(p.name)
         except Exception:
             continue
@@ -351,6 +373,7 @@ def _export_and_verify_bundle(
                 {
                     "run_id": run_id,
                     "task_id": task_id,
+                    "package_sha256": _compute_package_sha256(htask),
                     "nop_reward": nop_r,
                     "nop_exceptions": nop_err,
                     "nop_raw_check": nop_raw_reason,

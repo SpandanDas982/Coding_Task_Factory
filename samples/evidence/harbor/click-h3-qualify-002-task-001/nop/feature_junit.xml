@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="3" time="0.033" timestamp="2026-12-05T23:15:03.720322+00:00" hostname="903247b9e721"><testcase classname="tests.test_generated" name="test_env_var_non_empty_overrides_file_value" time="0.002"><failure message="AssertionError: assert 'file_value' == 'env_value'&#10;  &#10;  - env_value&#10;  + file_value">tmp_path = PosixPath('/tmp/pytest-of-root/pytest-2/test_env_var_non_empty_overrid0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fd30789e330&gt;
+
+    def test_env_var_non_empty_overrides_file_value(tmp_path, monkeypatch):
+        monkeypatch.setenv("ALIASES_FOO", "env_value")
+        config = Config()
+        filename = _write_config(tmp_path / "valid.conf", ["[aliases]", "foo = file_value", ""])
+        config.read_config(filename)
+&gt;       assert config.aliases["foo"] == "env_value"
+E       AssertionError: assert 'file_value' == 'env_value'
+E         
+E         - env_value
+E         + file_value
+
+tests/test_generated.py:35: AssertionError</failure></testcase><testcase classname="tests.test_generated" name="test_env_var_name_uses_uppercase_key_and_prefix" time="0.001"><failure message="AssertionError: assert 'file_value' == 'uppercase_env_value'&#10;  &#10;  - uppercase_env_value&#10;  + file_value">tmp_path = PosixPath('/tmp/pytest-of-root/pytest-2/test_env_var_name_uses_upperca0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fd30786fe30&gt;
+
+    def test_env_var_name_uses_uppercase_key_and_prefix(tmp_path, monkeypatch):
+        monkeypatch.delenv("ALIASES_FOO", raising=False)
+        monkeypatch.setenv("ALIASES_FOO", "uppercase_env_value")
+        config = Config()
+        filename = _write_config(tmp_path / "valid.conf", ["[aliases]", "foo = file_value", ""])
+        config.read_config(filename)
+&gt;       assert config.aliases["foo"] == "uppercase_env_value"
+E       AssertionError: assert 'file_value' == 'uppercase_env_value'
+E         
+E         - uppercase_env_value
+E         + file_value
+
+tests/test_generated.py:44: AssertionError</failure></testcase><testcase classname="tests.test_generated" name="test_env_var_fallback_is_applied_per_alias_key" time="0.001"><failure message="AssertionError: assert 'file_bar' == 'env_bar'&#10;  &#10;  - env_bar&#10;  + file_bar">tmp_path = PosixPath('/tmp/pytest-of-root/pytest-2/test_env_var_fallback_is_appli0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fd3075072c0&gt;
+
+    def test_env_var_fallback_is_applied_per_alias_key(tmp_path, monkeypatch):
+        monkeypatch.delenv("ALIASES_FOO", raising=False)
+        monkeypatch.setenv("ALIASES_BAR", "env_bar")
+        config = Config()
+        filename = _write_config(
+            tmp_path / "valid.conf",
+            ["[aliases]", "foo = file_foo", "bar = file_bar", ""],
+        )
+        config.read_config(filename)
+        assert config.aliases["foo"] == "file_foo"
+&gt;       assert config.aliases["bar"] == "env_bar"
+E       AssertionError: assert 'file_bar' == 'env_bar'
+E         
+E         - env_bar
+E         + file_bar
+
+tests/test_generated.py:73: AssertionError</failure></testcase></testsuite></testsuites>

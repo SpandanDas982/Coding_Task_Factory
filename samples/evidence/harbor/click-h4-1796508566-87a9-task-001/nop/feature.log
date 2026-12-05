@@ -1,0 +1,107 @@
+FFFFFFFFFF                                                               [100%]
+=================================== FAILURES ===================================
+__________ test_make_pass_decorator_accepts_context_storage_parameter __________
+
+    def test_make_pass_decorator_accepts_context_storage_parameter():
+        sig = inspect.signature(make_pass_decorator)
+>       assert 'context_storage' in sig.parameters
+E       assert 'context_storage' in mappingproxy(OrderedDict({'object_type': <Parameter "object_type: 'type[T]'">, 'ensure': <Parameter "ensure: 'bool' = False">}))
+E        +  where mappingproxy(OrderedDict({'object_type': <Parameter "object_type: 'type[T]'">, 'ensure': <Parameter "ensure: 'bool' = False">})) = <Signature (object_type: 'type[T]', ensure: 'bool' = False) -> 't.Callable[[t.Callable[te.Concatenate[T, P], R]], t.Callable[P, R]]'>.parameters
+
+tests/test_generated.py:15: AssertionError
+____________ test_context_storage_parameter_has_callable_annotation ____________
+
+    def test_context_storage_parameter_has_callable_annotation():
+        sig = inspect.signature(make_pass_decorator)
+>       annotation = str(sig.parameters['context_storage'].annotation)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'context_storage'
+
+tests/test_generated.py:23: KeyError
+_ test_make_pass_decorator_signature_preserves_existing_parameters_and_annotations _
+
+    def test_make_pass_decorator_signature_preserves_existing_parameters_and_annotations():
+        sig = inspect.signature(make_pass_decorator)
+        params = list(sig.parameters.values())
+>       assert [p.name for p in params] == ['object_type', 'ensure', 'context_storage']
+E       AssertionError: assert ['object_type', 'ensure'] == ['object_type...text_storage']
+E         
+E         Right contains one more item: 'context_storage'
+E         Use -v to get more diff
+
+tests/test_generated.py:31: AssertionError
+___________ test_custom_context_storage_used_instead_of_find_object ____________
+
+    def test_custom_context_storage_used_instead_of_find_object():
+>       decorator = make_pass_decorator(str, context_storage=lambda ctx: 'custom')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:41: TypeError
+__________ test_custom_context_storage_used_instead_of_ensure_object ___________
+
+    def test_custom_context_storage_used_instead_of_ensure_object():
+>       decorator = make_pass_decorator(str, ensure=True, context_storage=lambda ctx: 'custom')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:55: TypeError
+___________ test_context_storage_returning_none_raises_runtime_error ___________
+
+    def test_context_storage_returning_none_raises_runtime_error():
+>       decorator = make_pass_decorator(str, context_storage=lambda ctx: None)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:111: TypeError
+_ test_context_storage_returning_custom_string_with_ensure_false_returns_custom _
+
+    def test_context_storage_returning_custom_string_with_ensure_false_returns_custom():
+>       decorator = make_pass_decorator(str, ensure=False, context_storage=lambda ctx: 'custom')
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:125: TypeError
+_________________ test_context_storage_lambda_ctx_obj_is_valid _________________
+
+    def test_context_storage_lambda_ctx_obj_is_valid():
+>       decorator = make_pass_decorator(str, context_storage=lambda ctx: ctx.obj)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:139: TypeError
+_______ test_context_storage_lambda_ctx_find_object_behaves_like_default _______
+
+    def test_context_storage_lambda_ctx_find_object_behaves_like_default():
+>       decorator = make_pass_decorator(str, context_storage=lambda ctx: ctx.find_object(str))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:153: TypeError
+________ test_context_storage_receives_current_context_as_only_argument ________
+
+    def test_context_storage_receives_current_context_as_only_argument():
+        received = []
+    
+        def storage(ctx):
+            received.append(ctx)
+            return 'x'
+    
+>       decorator = make_pass_decorator(str, context_storage=storage)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: make_pass_decorator() got an unexpected keyword argument 'context_storage'
+
+tests/test_generated.py:173: TypeError
+------------- generated xml file: /logs/verifier/feature_junit.xml -------------
+=========================== short test summary info ============================
+FAILED tests/test_generated.py::test_make_pass_decorator_accepts_context_storage_parameter
+FAILED tests/test_generated.py::test_context_storage_parameter_has_callable_annotation
+FAILED tests/test_generated.py::test_make_pass_decorator_signature_preserves_existing_parameters_and_annotations
+FAILED tests/test_generated.py::test_custom_context_storage_used_instead_of_find_object
+FAILED tests/test_generated.py::test_custom_context_storage_used_instead_of_ensure_object
+FAILED tests/test_generated.py::test_context_storage_returning_none_raises_runtime_error
+FAILED tests/test_generated.py::test_context_storage_returning_custom_string_with_ensure_false_returns_custom
+FAILED tests/test_generated.py::test_context_storage_lambda_ctx_obj_is_valid
+FAILED tests/test_generated.py::test_context_storage_lambda_ctx_find_object_behaves_like_default
+FAILED tests/test_generated.py::test_context_storage_receives_current_context_as_only_argument
+10 failed, 3 deselected in 0.05s

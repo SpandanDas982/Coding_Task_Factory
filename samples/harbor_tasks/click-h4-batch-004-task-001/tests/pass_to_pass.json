@@ -428,5 +428,9 @@
   "tests/test_utils.py::test_iter_lazyfile",
   "tests/test_utils.py::test_detect_program_name",
   "tests/test_utils.py::test_expand_args",
-  "tests/test_utils.py::test_make_default_short_help"
+  "tests/test_utils.py::test_make_default_short_help",
+  "tests/test_generated.py::test_without_storage_uses_thread_local_stack",
+  "tests/test_generated.py::test_without_storage_silent_true_returns_none_when_no_context",
+  "tests/test_generated.py::test_without_storage_silent_false_raises_when_no_context",
+  "tests/test_generated.py::test_existing_push_and_pop_context_helpers_still_work"
 ]

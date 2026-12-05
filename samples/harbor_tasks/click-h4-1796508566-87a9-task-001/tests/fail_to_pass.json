@@ -1,0 +1,12 @@
+[
+  "tests/test_generated.py::test_make_pass_decorator_accepts_context_storage_parameter",
+  "tests/test_generated.py::test_context_storage_parameter_has_callable_annotation",
+  "tests/test_generated.py::test_make_pass_decorator_signature_preserves_existing_parameters_and_annotations",
+  "tests/test_generated.py::test_custom_context_storage_used_instead_of_find_object",
+  "tests/test_generated.py::test_custom_context_storage_used_instead_of_ensure_object",
+  "tests/test_generated.py::test_context_storage_returning_none_raises_runtime_error",
+  "tests/test_generated.py::test_context_storage_returning_custom_string_with_ensure_false_returns_custom",
+  "tests/test_generated.py::test_context_storage_lambda_ctx_obj_is_valid",
+  "tests/test_generated.py::test_context_storage_lambda_ctx_find_object_behaves_like_default",
+  "tests/test_generated.py::test_context_storage_receives_current_context_as_only_argument"
+]

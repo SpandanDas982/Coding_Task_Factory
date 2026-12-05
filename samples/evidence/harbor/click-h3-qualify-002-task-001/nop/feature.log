@@ -1,0 +1,65 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_________________ test_env_var_non_empty_overrides_file_value __________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-2/test_env_var_non_empty_overrid0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd30789e330>
+
+    def test_env_var_non_empty_overrides_file_value(tmp_path, monkeypatch):
+        monkeypatch.setenv("ALIASES_FOO", "env_value")
+        config = Config()
+        filename = _write_config(tmp_path / "valid.conf", ["[aliases]", "foo = file_value", ""])
+        config.read_config(filename)
+>       assert config.aliases["foo"] == "env_value"
+E       AssertionError: assert 'file_value' == 'env_value'
+E         
+E         - env_value
+E         + file_value
+
+tests/test_generated.py:35: AssertionError
+_______________ test_env_var_name_uses_uppercase_key_and_prefix ________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-2/test_env_var_name_uses_upperca0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd30786fe30>
+
+    def test_env_var_name_uses_uppercase_key_and_prefix(tmp_path, monkeypatch):
+        monkeypatch.delenv("ALIASES_FOO", raising=False)
+        monkeypatch.setenv("ALIASES_FOO", "uppercase_env_value")
+        config = Config()
+        filename = _write_config(tmp_path / "valid.conf", ["[aliases]", "foo = file_value", ""])
+        config.read_config(filename)
+>       assert config.aliases["foo"] == "uppercase_env_value"
+E       AssertionError: assert 'file_value' == 'uppercase_env_value'
+E         
+E         - uppercase_env_value
+E         + file_value
+
+tests/test_generated.py:44: AssertionError
+________________ test_env_var_fallback_is_applied_per_alias_key ________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-2/test_env_var_fallback_is_appli0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd3075072c0>
+
+    def test_env_var_fallback_is_applied_per_alias_key(tmp_path, monkeypatch):
+        monkeypatch.delenv("ALIASES_FOO", raising=False)
+        monkeypatch.setenv("ALIASES_BAR", "env_bar")
+        config = Config()
+        filename = _write_config(
+            tmp_path / "valid.conf",
+            ["[aliases]", "foo = file_foo", "bar = file_bar", ""],
+        )
+        config.read_config(filename)
+        assert config.aliases["foo"] == "file_foo"
+>       assert config.aliases["bar"] == "env_bar"
+E       AssertionError: assert 'file_bar' == 'env_bar'
+E         
+E         - env_bar
+E         + file_bar
+
+tests/test_generated.py:73: AssertionError
+------------- generated xml file: /logs/verifier/feature_junit.xml -------------
+=========================== short test summary info ============================
+FAILED tests/test_generated.py::test_env_var_non_empty_overrides_file_value
+FAILED tests/test_generated.py::test_env_var_name_uses_uppercase_key_and_prefix
+FAILED tests/test_generated.py::test_env_var_fallback_is_applied_per_alias_key
+3 failed, 7 deselected in 0.03s

@@ -1,0 +1,17 @@
+version = "1.0"
+
+[metadata]
+task_id = "task-001"
+run_id = "click-h4-1796508566-87a9"
+base_commit = "c06d2d0a6aee6bcc50bd8257be2a4a592f4e75d0"
+repo_url = "https://github.com/pallets/click.git"
+license = "BSD-3-Clause"
+
+[verifier]
+timeout_sec = 300.0
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 600.0

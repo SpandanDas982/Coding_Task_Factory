@@ -1,0 +1,66 @@
+FFFFFF                                                                   [100%]
+=================================== FAILURES ===================================
+__________________ test_storage_none_silent_true_returns_none __________________
+
+    def test_storage_none_silent_true_returns_none():
+>       assert get_current_context(storage=lambda: None, silent=True) is None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:17: TypeError
+_____________ test_storage_none_silent_false_raises_runtime_error ______________
+
+    def test_storage_none_silent_false_raises_runtime_error():
+        with pytest.raises(RuntimeError):
+>           get_current_context(storage=lambda: None, silent=False)
+E           TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:22: TypeError
+_____________ test_storage_returning_context_returns_that_context ______________
+
+    def test_storage_returning_context_returns_that_context():
+        ctx = Context(Command('test'))
+>       assert get_current_context(storage=lambda: ctx) is ctx
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:27: TypeError
+___________ test_storage_can_be_passed_as_second_positional_argument ___________
+
+    def test_storage_can_be_passed_as_second_positional_argument():
+        ctx = Context(Command('test'))
+>       assert get_current_context(False, lambda: ctx) is ctx
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() takes from 0 to 1 positional arguments but 2 were given
+
+tests/test_generated.py:32: TypeError
+_ test_storage_takes_precedence_over_thread_local_context_when_returning_none __
+
+    def test_storage_takes_precedence_over_thread_local_context_when_returning_none():
+        thread_ctx = Context(Command('thread'))
+        push_context(thread_ctx)
+>       assert get_current_context(storage=lambda: None, silent=True) is None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:38: TypeError
+_ test_storage_takes_precedence_over_thread_local_context_when_returning_context _
+
+    def test_storage_takes_precedence_over_thread_local_context_when_returning_context():
+        thread_ctx = Context(Command('thread'))
+        storage_ctx = Context(Command('storage'))
+        push_context(thread_ctx)
+>       assert get_current_context(storage=lambda: storage_ctx) is storage_ctx
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: get_current_context() got an unexpected keyword argument 'storage'
+
+tests/test_generated.py:45: TypeError
+------------- generated xml file: /logs/verifier/feature_junit.xml -------------
+=========================== short test summary info ============================
+FAILED tests/test_generated.py::test_storage_none_silent_true_returns_none - ...
+FAILED tests/test_generated.py::test_storage_none_silent_false_raises_runtime_error
+FAILED tests/test_generated.py::test_storage_returning_context_returns_that_context
+FAILED tests/test_generated.py::test_storage_can_be_passed_as_second_positional_argument
+FAILED tests/test_generated.py::test_storage_takes_precedence_over_thread_local_context_when_returning_none
+FAILED tests/test_generated.py::test_storage_takes_precedence_over_thread_local_context_when_returning_context
+6 failed, 4 deselected in 0.03s

@@ -428,5 +428,12 @@
   "tests/test_utils.py::test_iter_lazyfile",
   "tests/test_utils.py::test_detect_program_name",
   "tests/test_utils.py::test_expand_args",
-  "tests/test_utils.py::test_make_default_short_help"
+  "tests/test_utils.py::test_make_default_short_help",
+  "tests/test_generated.py::test_read_config_reads_aliases_from_file",
+  "tests/test_generated.py::test_missing_env_var_keeps_file_value",
+  "tests/test_generated.py::test_nonexistent_config_file_leaves_aliases_unchanged",
+  "tests/test_generated.py::test_empty_aliases_section_leaves_aliases_unchanged",
+  "tests/test_generated.py::test_read_config_signature_is_preserved",
+  "tests/test_generated.py::test_other_config_methods_are_still_available",
+  "tests/test_generated.py::test_empty_env_var_keeps_file_value"
 ]

@@ -1,6 +1,7 @@
 {
   "run_id": "click-h4-1796504874-62cf",
   "task_id": "task-001",
+  "package_sha256": "6b6d5b80956c0fc22e6f78e95742d409629110c94af34151121779206745d482",
   "nop_reward": 0.0,
   "nop_exceptions": 0,
   "nop_raw_check": "verdict_verified(0/5)",

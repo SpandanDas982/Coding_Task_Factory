@@ -295,12 +295,18 @@ SWYRITH aims to reduce manual benchmark preparation and false confidence in gene
 
 ## Track 1 Harbor 0.25.x Submission (`pallets/click`)
 
-Five Type B tasks targeting `pallets/click` (`c06d2d0a6aee6bcc50bd8257be2a4a592f4e75d0`) are packaged in `artifacts/harbor_tasks/` with verified Harbor `nop=0.0` (`err=0`) and `oracle=1.0` (`err=0`) evidence:
-- `click-h3-qualify-002-task-001`
-- `click-h4-batch-001-task-001`
-- `click-h4-batch-004-task-001`
-- `click-h4-1796504874-62cf-task-001`
-- `click-h4-1796504874-62cf-task-002`
+Five distinct Type B tasks targeting `pallets/click` (`c06d2d0a6aee6bcc50bd8257be2a4a592f4e75d0`) are packaged in `samples/harbor_tasks/` with verified Harbor `nop=0.0` (`err=0`) and `oracle=1.0` (`err=0`) evidence in `samples/evidence/harbor/`:
+- `click-h3-qualify-002-task-001` (`examples/aliases/aliases.py`: `Config.read_config` env var fallback)
+- `click-h4-batch-004-task-001` (`src/click/globals.py`: `get_current_context` custom context storage)
+- `click-h4-1796504874-62cf-task-001` (`src/click/decorators.py`: `pass_context` custom context storage)
+- `click-h4-1796504874-62cf-task-002` (`src/click/decorators.py`: `pass_obj` custom `storage_key`)
+- `click-h4-1796508566-87a9-task-001` (`src/click/decorators.py`: `make_pass_decorator` custom context storage)
+
+To launch the local read-only demo dashboard against `samples/runs/` (no GitHub or LLM credentials required):
+```bash
+./start_demo.sh
+```
+See [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) for the recording sequence.
 
 ---
 
