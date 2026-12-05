@@ -208,6 +208,7 @@ class _IngestorAdapter:
     def ingest(self, url: str, sha: str, workspace_root: Path) -> RepoSpec:
         import hashlib
         import json
+        import subprocess
 
         cache_dir = workspace_root / ".ctf_cache"
         key = hashlib.sha256(
@@ -217,8 +218,36 @@ class _IngestorAdapter:
         if cache_path.is_file():
             try:
                 cached = RepoSpec.model_validate(json.loads(cache_path.read_text(encoding="utf-8")))
-                if cached.baseline_ok and cached.local_path and Path(cached.local_path).is_dir():
-                    return cached
+                lp = Path(cached.local_path) if cached.local_path else None
+                if (
+                    cached.baseline_ok
+                    and cached.sha == sha
+                    and cached.image_tag == self._image_tag
+                    and cached.test_cmd == self._test_cmd
+                    and cached.runtime_provider == self._provider
+                    and lp is not None
+                    and lp.is_dir()
+                ):
+                    head_ok = True
+                    if (lp / ".git").exists():
+                        head = subprocess.run(
+                            ["git", "-C", str(lp), "rev-parse", "HEAD"],
+                            capture_output=True,
+                            text=True,
+                        )
+                        dirty = subprocess.run(
+                            ["git", "-C", str(lp), "status", "--porcelain"],
+                            capture_output=True,
+                            text=True,
+                        )
+                        head_ok = (
+                            head.returncode == 0
+                            and head.stdout.strip() == sha
+                            and dirty.returncode == 0
+                            and not dirty.stdout.strip()
+                        )
+                    if head_ok:
+                        return cached
             except Exception:
                 pass
         spec = self._ingestor.ingest(
@@ -270,7 +299,7 @@ class _AnalyzerAdapter:
             else None
         )
         key = hashlib.sha256(
-            f"{repo_spec.sha}|{self._task_type}|{repo_spec.image_tag}|{repo_spec.test_cmd}".encode("utf-8")
+            f"{repo_spec.sha}|{self._task_type}|{repo_spec.image_tag}|{repo_spec.test_cmd}|{repo_spec.dependency_hash}|{repo_spec.immutable_runtime_id}".encode("utf-8")
         ).hexdigest()[:24]
         cache_path = cache_dir / f"analyze-{key}.json" if cache_dir is not None else None
         if cache_path is not None and cache_path.is_file():

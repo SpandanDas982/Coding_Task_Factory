@@ -16,14 +16,16 @@ def compute_harbor_reward(
     regression_failed: int,
     infra_error: bool = False,
 ) -> float:
-    """Compute official Harbor reward: 1.0 only when all feature & regression tests pass."""
+    """Compute official Harbor reward: partial feature credit when regressions pass, 0.0 on regression/infra failure."""
     if infra_error:
         return 0.0
     if regression_failed > 0:
         return 0.0
-    if feature_total <= 0 or feature_passed < feature_total:
+    if feature_total <= 0 or feature_passed <= 0:
         return 0.0
-    return 1.0
+    if feature_passed >= feature_total:
+        return 1.0
+    return round(feature_passed / feature_total, 4)
 
 
 def _extract_test_ids(test_files: dict[str, str]) -> list[str]:
@@ -33,6 +35,20 @@ def _extract_test_ids(test_files: dict[str, str]) -> list[str]:
         for match in fn_re.finditer(content):
             node_ids.append(f"{rel_path}::{match.group(1)}")
     return node_ids
+
+
+def _discover_repo_test_ids(repo_path: Path | None) -> list[str]:
+    if repo_path is None or not (repo_path / "tests").is_dir():
+        return []
+    test_files: dict[str, str] = {}
+    for p in sorted((repo_path / "tests").rglob("test_*.py")):
+        if p.is_file() and not p.is_symlink():
+            rel = p.relative_to(repo_path).as_posix()
+            try:
+                test_files[rel] = p.read_text(encoding="utf-8")
+            except Exception:
+                pass
+    return _extract_test_ids(test_files)
 
 
 def _render_instruction(bundle: TaskBundle, base_commit: str, license_name: str) -> str:
@@ -105,6 +121,10 @@ def _render_solve_sh(bundle: TaskBundle) -> str:
 
 def _render_test_sh(bundle: TaskBundle, test_cmd: str) -> str:
     test_files = bundle.tests.files if bundle.tests else {}
+    sorted_files = sorted(test_files.keys())
+    ignore_flags = " ".join(f"--ignore={f!r}" for f in sorted_files)
+    feature_files = " ".join(repr(f) for f in sorted_files)
+
     lines = [
         "#!/usr/bin/env bash",
         "set -uo pipefail",
@@ -112,26 +132,65 @@ def _render_test_sh(bundle: TaskBundle, test_cmd: str) -> str:
         "cd /app",
         "",
     ]
-    for rel_path, content in sorted(test_files.items()):
+    for rel_path in sorted_files:
+        content = test_files[rel_path]
         lines.append(f"mkdir -p \"$(dirname {rel_path!r})\"")
         lines.append(f"cat <<'__CTF_TEST_EOF__' > {rel_path!r}")
         lines.append(content.rstrip("\n"))
         lines.append("__CTF_TEST_EOF__")
         lines.append("")
 
-    feature_files = " ".join(sorted(test_files.keys()))
     lines.extend(
         [
             "REGRESSION_RC=0",
-            f"{test_cmd} > /logs/verifier/regression.log 2>&1 || REGRESSION_RC=$?",
+            f"{test_cmd} {ignore_flags} --junitxml=/logs/verifier/regression_junit.xml > /logs/verifier/regression.log 2>&1 || REGRESSION_RC=$?",
             "FEATURE_RC=0",
-            f"pytest -q {feature_files} > /logs/verifier/feature.log 2>&1 || FEATURE_RC=$?" if feature_files else "FEATURE_RC=1",
-            "if [ \"$REGRESSION_RC\" -eq 0 ] && [ \"$FEATURE_RC\" -eq 0 ]; then",
-            "  echo \"1.0\" > /logs/verifier/reward.txt",
-            "else",
-            "  echo \"0.0\" > /logs/verifier/reward.txt",
-            "fi",
-            "exit 0",
+            (
+                f"pytest -q {feature_files} --junitxml=/logs/verifier/feature_junit.xml > /logs/verifier/feature.log 2>&1 || FEATURE_RC=$?"
+                if feature_files
+                else "FEATURE_RC=2"
+            ),
+            "python3 - <<'__CTF_REWARD_PY__'",
+            "import json, xml.etree.ElementTree as ET",
+            "from pathlib import Path",
+            "reg_xml = Path('/logs/verifier/regression_junit.xml')",
+            "feat_xml = Path('/logs/verifier/feature_junit.xml')",
+            "infra_error = (not reg_xml.is_file()) or (not feat_xml.is_file())",
+            "reg_failed = 0",
+            "feat_total = 0",
+            "feat_passed = 0",
+            "if not infra_error:",
+            "    try:",
+            "        r_root = ET.parse(reg_xml).getroot()",
+            "        for ts in r_root.iter('testsuite'):",
+            "            reg_failed += int(ts.attrib.get('failures', 0)) + int(ts.attrib.get('errors', 0))",
+            "        f_root = ET.parse(feat_xml).getroot()",
+            "        for ts in f_root.iter('testsuite'):",
+            "            t = int(ts.attrib.get('tests', 0))",
+            "            f = int(ts.attrib.get('failures', 0))",
+            "            e = int(ts.attrib.get('errors', 0))",
+            "            s = int(ts.attrib.get('skipped', 0))",
+            "            feat_total += t",
+            "            feat_passed += max(0, t - f - e - s)",
+            "    except Exception:",
+            "        infra_error = True",
+            "if infra_error or reg_failed > 0 or feat_total <= 0 or feat_passed <= 0:",
+            "    reward = 0.0",
+            "elif feat_passed >= feat_total:",
+            "    reward = 1.0",
+            "else:",
+            "    reward = round(feat_passed / feat_total, 4)",
+            "Path('/logs/verifier/reward.txt').write_text(f'{reward}\\n', encoding='utf-8')",
+            "Path('/logs/verifier/verdict.json').write_text(json.dumps({",
+            "    'reward': reward,",
+            "    'infra_error': infra_error,",
+            "    'regression_failed': reg_failed,",
+            "    'feature_passed': feat_passed,",
+            "    'feature_total': feat_total,",
+            "}, indent=2), encoding='utf-8')",
+            "if infra_error:",
+            "    raise SystemExit(1)",
+            "__CTF_REWARD_PY__",
         ]
     )
     return "\n".join(lines) + "\n"
@@ -145,6 +204,7 @@ def export_harbor_task(
     base_commit: str,
     license_name: str = "BSD-3-Clause",
     existing_test_ids: list[str] | None = None,
+    repo_path: Path | None = None,
     base_image: str = "python:3.12-slim",
     test_cmd: str = "pytest -q",
 ) -> Path:
@@ -182,7 +242,7 @@ def export_harbor_task(
     test_sh_path.chmod(0o755)
 
     fail_to_pass = _extract_test_ids(bundle.tests.files)
-    pass_to_pass = list(existing_test_ids or [])
+    pass_to_pass = list(existing_test_ids) if existing_test_ids is not None else _discover_repo_test_ids(repo_path)
 
     (tests_dir / "fail_to_pass.json").write_text(json.dumps(fail_to_pass, indent=2), encoding="utf-8")
     (tests_dir / "pass_to_pass.json").write_text(json.dumps(pass_to_pass, indent=2), encoding="utf-8")

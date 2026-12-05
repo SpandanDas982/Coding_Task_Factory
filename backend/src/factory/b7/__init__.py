@@ -7,6 +7,7 @@ from factory.b0 import (
     LLMClient,
     LLMResult,
     Patch,
+    PathValidationError,
     SchemaValidationError,
     Snapshot,
     TaskIdea,
@@ -96,12 +97,28 @@ class SolutionGenerator:
                 ),
             },
         ]
-        for _ in range(2):
+        last_err: Exception | None = None
+        patch = Patch(files={})
+        result: LLMResult | None = None
+        for attempt in range(2):
             result = self._llm.complete(role, messages, schema=Patch)
-            patch = _parse_patch(result.content, result.parsed)
-            if patch.files:
-                break
-        if not patch.files:
-            raise SchemaValidationError("Generated Patch must not be empty")
-        validate_patch_paths(patch, allowlist=spec.allowed_paths)
-        return patch, result
+            try:
+                patch = _parse_patch(result.content, result.parsed)
+                if not patch.files:
+                    raise SchemaValidationError("Generated Patch must not be empty")
+                validate_patch_paths(patch, allowlist=spec.allowed_paths)
+                return patch, result
+            except (SchemaValidationError, PathValidationError) as exc:
+                last_err = exc
+                if attempt == 0:
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"Previous response was invalid ({type(exc).__name__}: {exc}). "
+                                f"Return a valid JSON Patch with ONLY these allowed_paths keys: {spec.allowed_paths}."
+                            ),
+                        }
+                    )
+        assert last_err is not None
+        raise last_err

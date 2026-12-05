@@ -332,9 +332,22 @@ class Orchestrator:
                 event=f"Starting {task_id} ({idx}/{proposed})",
             )
             t_task_start = time.monotonic()
-            bundle, retry_dur = self._process_task_with_timing(
-                run_id, task_id, repo_spec, initial_idea, candidates, seen_titles, deadline=deadline
-            )
+            try:
+                bundle, retry_dur = self._process_task_with_timing(
+                    run_id, task_id, repo_spec, initial_idea, candidates, seen_titles, deadline=deadline
+                )
+            except (BudgetExhaustedError, FactoryError) as exc:
+                errored += 1
+                blocked = True
+                run_errors.append(f"{task_id}: {type(exc).__name__}: {exc}")
+                self._emit_progress(
+                    accepted=accepted,
+                    rejected=rejected,
+                    errored=errored,
+                    blocked=blocked,
+                    event=f"{task_id} blocked: {type(exc).__name__}",
+                )
+                break
             total_retry_time_s += retry_dur
             stage_durations[f"task_{idx}"] = round(time.monotonic() - t_task_start, 4)
             self._emit_progress(

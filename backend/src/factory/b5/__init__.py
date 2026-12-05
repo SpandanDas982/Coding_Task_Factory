@@ -155,6 +155,7 @@ class TaskProposer:
                 key=lambda c: (
                     c.file in seen_blob or c.symbol.lower() in seen_blob,
                     not c.file.startswith("src/"),
+                    c.file.endswith("shell_completion.py") or c.file.endswith("core.py"),
                     c.file.endswith("/__init__.py") or c.file == "__init__.py" or c.file.rsplit("/", 1)[-1].startswith("_"),
                     -c.score,
                 )
