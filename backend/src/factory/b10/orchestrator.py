@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import logging
 import re
 import time
 from pathlib import Path
@@ -37,6 +38,9 @@ _BLOCKING_ERRORS = (
 
 
 _REQUIRED_GATES = ("G1", "G2", "G3", "G4", "G5", "G6", "G7")
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _all_gates_accepted(task_type: str, gate_results: list[GateResult]) -> bool:
@@ -148,15 +152,15 @@ class Orchestrator:
             return
         try:
             tokens_used = getattr(self._llm, "tokens_used", 0) if self._llm is not None else 0
-            sandbox_ops = getattr(self._sandbox, "ops_used", 0) if self._sandbox is not None else 0
+            sandbox_ops = getattr(self._sandbox, "op_count", 0) if self._sandbox is not None else 0
             payload = {
                 "tokens_used": int(tokens_used or 0),
                 "sandbox_ops": int(sandbox_ops or 0),
                 **kwargs,
             }
             self._progress_callback(payload)
-        except Exception:
-            pass
+        except Exception as exc:
+            _LOGGER.warning("Progress callback error: %s", exc)
 
     def run(self, run_id: str, workspace_root: Path) -> RunSummary:
         if not run_id or not run_id.strip():
@@ -265,12 +269,32 @@ class Orchestrator:
                 break
 
             task_id = f"task-{idx:03d}"
+            self._emit_progress(
+                stage="generating",
+                current_task_index=idx,
+                total_tasks=proposed,
+                current_task_id=task_id,
+                proposed=proposed,
+                accepted=accepted,
+                rejected=rejected,
+                errored=errored,
+                blocked=blocked,
+                current_operation=f"Processing {task_id} ({idx}/{proposed})",
+                event=f"Starting {task_id} ({idx}/{proposed})",
+            )
             t_task_start = time.monotonic()
             bundle, retry_dur = self._process_task_with_timing(
                 run_id, task_id, repo_spec, initial_idea, candidates, seen_titles
             )
             total_retry_time_s += retry_dur
             stage_durations[f"task_{idx}"] = round(time.monotonic() - t_task_start, 4)
+            self._emit_progress(
+                stage="persisting",
+                current_task_index=idx,
+                total_tasks=proposed,
+                current_task_id=task_id,
+                current_operation=f"Persisting artifacts for {task_id}",
+            )
             self._store.save_task(bundle)
 
             if bundle.error is not None:
@@ -278,13 +302,38 @@ class Orchestrator:
                 run_errors.append(f"{task_id}: {bundle.error}")
                 if any(cls.__name__ in bundle.error for cls in _BLOCKING_ERRORS):
                     blocked = True
+                    self._emit_progress(
+                        accepted=accepted,
+                        rejected=rejected,
+                        errored=errored,
+                        blocked=blocked,
+                        event=f"{task_id} blocked: {bundle.error[:120]}",
+                    )
                     break
+                self._emit_progress(
+                    accepted=accepted,
+                    rejected=rejected,
+                    errored=errored,
+                    event=f"{task_id} errored",
+                )
             elif _all_gates_accepted(bundle.idea.task_type, bundle.gate_results):
                 accepted += 1
                 if hasattr(self._gates, "add_accepted_bundle"):
                     self._gates.add_accepted_bundle(bundle)
+                self._emit_progress(
+                    accepted=accepted,
+                    rejected=rejected,
+                    errored=errored,
+                    event=f"{task_id} accepted",
+                )
             else:
                 rejected += 1
+                self._emit_progress(
+                    accepted=accepted,
+                    rejected=rejected,
+                    errored=errored,
+                    event=f"{task_id} rejected by validation gates",
+                )
 
         if self._config.replay_mode and not blocked and hasattr(self._llm, "assert_fully_consumed"):
             try:
@@ -363,12 +412,33 @@ class Orchestrator:
             t_attempt_start = time.monotonic()
             try:
                 if spec is None:
+                    self._emit_progress(
+                        stage="spec_writing",
+                        model_role="SPEC_WRITER",
+                        current_task_id=task_id,
+                        retry_attempt=attempt - 1,
+                        current_operation=f"Writing specification for {task_id}",
+                        event=f"{task_id}: writing specification",
+                    )
                     spec = self._writer.write_spec(current_idea, repo_spec)
                 if stub_patch is None:
+                    self._emit_progress(
+                        stage="stubbing",
+                        current_task_id=task_id,
+                        current_operation=f"Building stub and snapshot for {task_id}",
+                        event=f"{task_id}: building stub and snapshot",
+                    )
                     stub_patch, snapshot = self._stubber.build_stub_and_snapshot(spec, repo_spec)
                 else:
                     _, snapshot = self._stubber.build_stub_and_snapshot(spec, repo_spec)
                 if ref_patch is None:
+                    self._emit_progress(
+                        stage="reference_solving",
+                        model_role="SOLVER_A",
+                        current_task_id=task_id,
+                        current_operation=f"Generating reference solution for {task_id}",
+                        event=f"{task_id}: generating reference solution",
+                    )
                     sig = inspect.signature(self._solver.generate)
                     if "feedback" in sig.parameters or any(
                         p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
@@ -379,6 +449,13 @@ class Orchestrator:
                     else:
                         ref_patch = self._solver.generate(current_idea, spec, snapshot, role="SOLVER_A")
                 if tests is None:
+                    self._emit_progress(
+                        stage="test_generation",
+                        model_role="TEST_GEN",
+                        current_task_id=task_id,
+                        current_operation=f"Generating hidden tests for {task_id}",
+                        event=f"{task_id}: generating hidden tests",
+                    )
                     tests = self._test_gen.generate(current_idea, spec, snapshot)
 
                 bundle = TaskBundle(
@@ -392,7 +469,26 @@ class Orchestrator:
                     tests=tests,
                     attempt_history=history,
                 )
+                self._emit_progress(
+                    stage="validating",
+                    current_task_id=task_id,
+                    current_operation=f"Running G1–G7 validation gates for {task_id}",
+                    event=f"{task_id}: running G1–G7 validation gates (attempt {attempt})",
+                )
                 gate_results, arena_result = self._gates.verify(bundle)
+                last_gate = gate_results[-1].gate if gate_results else None
+                arena_st = (
+                    f"{len(arena_result.killed_hashes)} killed / {len(arena_result.survived_hashes)} survived"
+                    if arena_result is not None
+                    else None
+                )
+                self._emit_progress(
+                    stage="validating",
+                    current_task_id=task_id,
+                    current_gate=last_gate,
+                    arena_status=arena_st,
+                    retry_attempt=attempt - 1,
+                )
                 gates_second = getattr(self._gates, "last_second_patch", None)
                 if gates_second is not None and bundle.second_patch is None:
                     second_patch = gates_second
@@ -415,6 +511,13 @@ class Orchestrator:
                     )
 
                 if _all_gates_accepted(bundle.idea.task_type, gate_results):
+                    self._emit_progress(
+                        stage="evaluating",
+                        model_role="EVALUATOR",
+                        current_task_id=task_id,
+                        current_operation=f"Running blind model evaluation for {task_id}",
+                        event=f"{task_id}: running blind model evaluation",
+                    )
                     eval_results = self._run_evaluations(bundle)
                     return (
                         bundle.model_copy(

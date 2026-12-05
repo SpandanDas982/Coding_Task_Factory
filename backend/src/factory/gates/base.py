@@ -29,8 +29,10 @@ class GateContext:
     attempt_number: int = 1
     existing_specs: list[str] = field(default_factory=list)
     existing_symbols: list[set[str]] = field(default_factory=list)
+    existing_refs: list[tuple[str, str]] = field(default_factory=list)
     surviving_witnesses: list[Witness] = field(default_factory=list)
     second_solution_fn: Any | None = None
+    on_gate: Any | None = None
 
 
 def clean_json_response(text: str) -> str:

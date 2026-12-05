@@ -72,23 +72,72 @@ export function RunDetailPage({ runId }: { runId: string }) {
   }, []);
 
   const jobStatus = runData?.job?.status ?? null;
+  const [pollError, setPollError] = React.useState<string | null>(null);
+  const [liveNowMs, setLiveNowMs] = React.useState<number>(() => Date.now());
+  const inFlightRef = React.useRef<boolean>(false);
 
   React.useEffect(() => {
     if (jobStatus !== 'queued' && jobStatus !== 'running') return undefined;
+    const tick = window.setInterval(() => setLiveNowMs(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [jobStatus]);
+
+  React.useEffect(() => {
+    if (jobStatus !== 'queued' && jobStatus !== 'running') return undefined;
+    let cancelled = false;
+    let activeController: AbortController | null = null;
+
     const timer = window.setInterval(() => {
+      if (inFlightRef.current || cancelled) return;
+      inFlightRef.current = true;
       const controller = new AbortController();
+      activeController = controller;
+
       Promise.all([
         getRun(runId, { signal: controller.signal }),
         listTasks(runId, { signal: controller.signal }),
       ])
         .then(([runRes, tasksRes]) => {
+          if (cancelled || runRes.summary.run_id !== runId) return;
           setRunData(runRes);
           setTasks(tasksRes.tasks);
+          setPollError(null);
         })
-        .catch(() => {});
-    }, 3000);
-    return () => window.clearInterval(timer);
+        .catch((err: unknown) => {
+          if (cancelled || (err instanceof Error && err.name === 'AbortError')) return;
+          setPollError(err instanceof Error ? err.message : 'Temporary polling error');
+        })
+        .finally(() => {
+          inFlightRef.current = false;
+        });
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      inFlightRef.current = false;
+      activeController?.abort();
+      window.clearInterval(timer);
+    };
   }, [runId, jobStatus]);
+
+  const isTelemetryStalled = React.useMemo(() => {
+    if (jobStatus !== 'running' || !runData?.job?.heartbeat_at) return false;
+    const hbMs = Date.parse(runData.job.heartbeat_at);
+    if (Number.isNaN(hbMs)) return false;
+    return liveNowMs - hbMs > 30_000;
+  }, [jobStatus, runData?.job?.heartbeat_at, liveNowMs]);
+
+  const displayElapsedS = React.useMemo(() => {
+    const job = runData?.job;
+    if (!job) return null;
+    if ((job.status === 'queued' || job.status === 'running') && job.started_at) {
+      const startMs = Date.parse(job.started_at);
+      if (!Number.isNaN(startMs)) {
+        return Math.max(job.elapsed_s ?? 0, (liveNowMs - startMs) / 1000);
+      }
+    }
+    return job.elapsed_s ?? null;
+  }, [runData?.job, liveNowMs]);
 
   const filteredTasks = React.useMemo(() => {
     return tasks.filter((t) => {
@@ -341,28 +390,41 @@ export function RunDetailPage({ runId }: { runId: string }) {
             </div>
           </div>
 
-        {/* Live Execution Progress */}
-        {runData?.job && (jobStatus === 'queued' || jobStatus === 'running' || jobStatus === 'failed') && (
+        {/* Execution Telemetry & History */}
+        {runData?.job && (
           <Card className="p-4 border-border/50 bg-card/80 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge
-                  variant={jobStatus === 'failed' ? 'destructive' : 'secondary'}
+                  variant={
+                    jobStatus === 'failed' || jobStatus === 'blocked'
+                      ? 'destructive'
+                      : 'secondary'
+                  }
                   className="font-mono text-[11px] uppercase"
                 >
-                  {jobStatus}
+                  {isTelemetryStalled
+                    ? 'stalled'
+                    : jobStatus === 'completed' && proposed === 0
+                      ? 'completed (0 proposed)'
+                      : jobStatus}
                 </Badge>
                 {runData.job.stage && (
                   <span className="font-mono text-xs text-foreground">
                     Stage: {runData.job.stage}
                   </span>
                 )}
+                {runData.job.current_operation && (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    — {runData.job.current_operation}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-muted-foreground tabular-nums">
-                {typeof runData.job.elapsed_s === 'number' && (
-                  <span>Elapsed: {runData.job.elapsed_s.toFixed(1)}s</span>
+                {typeof displayElapsedS === 'number' && (
+                  <span>Elapsed: {displayElapsedS.toFixed(1)}s</span>
                 )}
-                {runData.job.total_tasks != null && (
+                {(runData.job.total_tasks ?? 0) > 0 && (
                   <span>
                     Task: {runData.job.current_task_index ?? 0}/{runData.job.total_tasks}
                   </span>
@@ -377,9 +439,35 @@ export function RunDetailPage({ runId }: { runId: string }) {
                 )}
               </div>
             </div>
+
+            {(runData.job.completed_stages?.length || runData.job.last_activity_at) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+                {runData.job.completed_stages && runData.job.completed_stages.length > 0 && (
+                  <span>Completed: {runData.job.completed_stages.join(' → ')}</span>
+                )}
+                {runData.job.last_activity_at && (
+                  <span>
+                    Last activity: {new Date(runData.job.last_activity_at).toLocaleTimeString()}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {pollError && (
+              <div className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 font-mono text-[11px] text-amber-300">
+                Telemetry poll warning (keeping last known state): {pollError}
+              </div>
+            )}
+
+            {runData.job.error && (
+              <div className="rounded border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 font-mono text-[11px] text-destructive">
+                Terminal error: {runData.job.error}
+              </div>
+            )}
+
             {runData.job.events && runData.job.events.length > 0 && (
-              <div className="rounded-md border border-border/40 bg-muted/30 p-2.5 font-mono text-[11px] text-muted-foreground space-y-1 max-h-28 overflow-y-auto">
-                {runData.job.events.slice(-6).map((ev, i) => (
+              <div className="rounded-md border border-border/40 bg-muted/30 p-2.5 font-mono text-[11px] text-muted-foreground space-y-1 max-h-32 overflow-y-auto">
+                {runData.job.events.slice(-8).map((ev, i) => (
                   <div key={i} className="truncate">
                     <span className="text-secondary mr-1.5">&gt;</span>
                     {ev}

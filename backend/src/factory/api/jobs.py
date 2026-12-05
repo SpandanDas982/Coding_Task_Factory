@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import threading
@@ -19,6 +20,8 @@ from factory.b0.config import BudgetConfig
 from factory.b0.schemas import RunManifest, RunSummary
 from factory.pipeline import run_pipeline
 from factory.storage.store import FileStore, _write_json
+
+_LOGGER = logging.getLogger(__name__)
 
 _DEFAULT_IMAGE = os.getenv("CONTREE_IMAGE", "9dd84764-88b4-46d6-aab1-4748125e9647")
 _DEFAULT_TEST_CMD = os.getenv(
@@ -202,45 +205,85 @@ class RunJobManager:
 
     def _run_worker(self, job: RunJobState) -> None:
         start_monotonic = time.monotonic()
+        stop_heartbeat = threading.Event()
+
+        def _heartbeat_loop() -> None:
+            while not stop_heartbeat.wait(5.0):
+                try:
+                    with self._lock:
+                        if job.status not in ("queued", "running"):
+                            return
+                        job.heartbeat_at = _utc_now()
+                        job.elapsed_s = round(time.monotonic() - start_monotonic, 2)
+                        self._write_job(job)
+                except Exception as exc:
+                    _LOGGER.warning("Heartbeat telemetry update failed for %s: %s", job.run_id, exc)
 
         def _on_progress(update: dict[str, Any]) -> None:
-            with self._lock:
-                if "stage" in update and update["stage"] is not None:
-                    job.stage = str(update["stage"])
-                if "current_task_index" in update:
-                    job.current_task_index = update["current_task_index"]
-                if "total_tasks" in update:
-                    job.total_tasks = update["total_tasks"]
-                if "current_task_id" in update:
-                    job.current_task_id = update["current_task_id"]
-                if "model_role" in update:
-                    job.model_role = update["model_role"]
-                if "tokens_used" in update and update["tokens_used"] is not None:
-                    job.tokens_used = int(update["tokens_used"])
-                if "sandbox_ops" in update and update["sandbox_ops"] is not None:
-                    job.sandbox_ops = int(update["sandbox_ops"])
-                if "current_gate" in update:
-                    job.current_gate = update["current_gate"]
-                if "arena_status" in update:
-                    job.arena_status = update["arena_status"]
-                if "retry_attempt" in update and update["retry_attempt"] is not None:
-                    job.retry_attempt = int(update["retry_attempt"])
-                job.elapsed_s = round(time.monotonic() - start_monotonic, 2)
-                event_msg = update.get("event")
-                if isinstance(event_msg, str) and event_msg.strip():
-                    clean_msg = event_msg.strip()[:200]
-                    if not job.events or job.events[-1] != clean_msg:
-                        job.events = [*job.events[-24:], clean_msg]
-                self._write_job(job)
+            try:
+                with self._lock:
+                    now_iso = _utc_now()
+                    if "stage" in update and update["stage"] is not None:
+                        new_stage = str(update["stage"])
+                        if job.stage and job.stage != new_stage and job.stage not in job.completed_stages:
+                            job.completed_stages = [*job.completed_stages, job.stage]
+                        job.stage = new_stage
+                    if "current_operation" in update:
+                        job.current_operation = update["current_operation"]
+                    if "current_task_index" in update:
+                        job.current_task_index = update["current_task_index"]
+                    if "total_tasks" in update:
+                        job.total_tasks = update["total_tasks"]
+                    if "current_task_id" in update:
+                        job.current_task_id = update["current_task_id"]
+                    if "model_role" in update:
+                        job.model_role = update["model_role"]
+                    if "tokens_used" in update and update["tokens_used"] is not None:
+                        job.tokens_used = int(update["tokens_used"])
+                    if "sandbox_ops" in update and update["sandbox_ops"] is not None:
+                        job.sandbox_ops = int(update["sandbox_ops"])
+                    if "current_gate" in update:
+                        job.current_gate = update["current_gate"]
+                    if "arena_status" in update:
+                        job.arena_status = update["arena_status"]
+                    if "retry_attempt" in update and update["retry_attempt"] is not None:
+                        job.retry_attempt = int(update["retry_attempt"])
+                    for count_key in ("proposed", "accepted", "rejected", "errored"):
+                        if count_key in update and update[count_key] is not None:
+                            setattr(job, count_key, int(update[count_key]))
+                    if "blocked" in update and update["blocked"] is not None:
+                        job.blocked = bool(update["blocked"])
+                    job.elapsed_s = round(time.monotonic() - start_monotonic, 2)
+                    job.last_activity_at = now_iso
+                    job.heartbeat_at = now_iso
+                    event_msg = update.get("event")
+                    if isinstance(event_msg, str) and event_msg.strip():
+                        clean_msg = event_msg.strip()[:200]
+                        if not job.events or job.events[-1] != clean_msg:
+                            job.events = [*job.events[-24:], clean_msg]
+                    self._write_job(job)
+            except Exception as exc:
+                _LOGGER.warning("Progress telemetry update failed for %s: %s", job.run_id, exc)
+
+        heartbeat_thread = threading.Thread(
+            target=_heartbeat_loop,
+            daemon=True,
+            name=f"ctf-hb-{job.run_id}",
+        )
 
         try:
             with self._lock:
+                now_iso = _utc_now()
                 job.status = "running"
                 job.stage = "ingesting"
+                job.current_operation = "Worker started"
                 job.total_tasks = job.tasks
                 job.worker_pid = os.getpid()
+                job.last_activity_at = now_iso
+                job.heartbeat_at = now_iso
                 job.events = [*job.events[-24:], "Worker started; ingesting repository"]
                 self._write_job(job)
+            heartbeat_thread.start()
 
             budgets = BudgetConfig(
                 max_calls=int(os.getenv("CTF_MAX_CALLS", "40")),
@@ -263,25 +306,49 @@ class RunJobManager:
                 progress_callback=_on_progress,
             )
             with self._lock:
-                job.status = "failed" if summary.blocked and summary.accepted == 0 and summary.errored > 0 else "completed"
-                job.stage = "failed" if job.status == "failed" else "completed"
+                now_iso = _utc_now()
+                if job.stage and job.stage not in job.completed_stages and job.stage not in ("completed", "failed", "blocked"):
+                    job.completed_stages = [*job.completed_stages, job.stage]
+                if summary.errored > 0 and summary.accepted == 0:
+                    job.status = "failed"
+                    job.stage = "failed"
+                elif summary.blocked:
+                    job.status = "blocked"
+                    job.stage = "blocked"
+                else:
+                    job.status = "completed"
+                    job.stage = "completed"
+                job.current_operation = None
+                job.proposed = summary.proposed
+                job.accepted = summary.accepted
+                job.rejected = summary.rejected
+                job.errored = summary.errored
+                job.blocked = summary.blocked
                 job.tokens_used = summary.tokens_used
+                job.sandbox_ops = summary.sandbox_ops_used
                 job.elapsed_s = round(time.monotonic() - start_monotonic, 2)
-                job.finished_at = _utc_now()
-                if summary.errors and job.status == "failed":
+                job.last_activity_at = now_iso
+                job.heartbeat_at = now_iso
+                job.finished_at = now_iso
+                if summary.errors and job.status in ("failed", "blocked"):
                     job.error = summary.errors[0]
                 self._write_job(job)
         except Exception as exc:
             err_msg = f"Pipeline execution failed: {type(exc).__name__}: {exc}"
             with self._lock:
+                now_iso = _utc_now()
                 job.status = "failed"
                 job.stage = "failed"
+                job.current_operation = None
                 job.elapsed_s = round(time.monotonic() - start_monotonic, 2)
-                job.finished_at = _utc_now()
+                job.last_activity_at = now_iso
+                job.heartbeat_at = now_iso
+                job.finished_at = now_iso
                 job.error = err_msg
                 job.events = [*job.events[-24:], err_msg[:200]]
                 self._write_job(job)
                 self._mark_summary_interrupted(job.run_id, err_msg)
         finally:
+            stop_heartbeat.set()
             with self._lock:
                 self._active_runs.discard(job.run_id)

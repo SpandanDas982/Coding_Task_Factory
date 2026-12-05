@@ -547,6 +547,13 @@ class _GatesAdapter:
         self._existing_symbols: list[set[str]] = (
             [set(s) for s in run_inputs.existing_symbols] if run_inputs else []
         )
+        self._existing_refs: list[tuple[str, str]] = (
+            list(run_inputs.existing_refs) if run_inputs else []
+        )
+        self.all_comparisons: list[dict[str, object]] = []
+        self.g5_ran: bool = False
+        self.g5_no_candidates: bool = False
+        self._progress_callback: Callable[[dict[str, Any]], None] | None = None
         self.last_second_patch: Patch | None = None
 
     def add_accepted_bundle(self, bundle: TaskBundle) -> None:
@@ -557,10 +564,11 @@ class _GatesAdapter:
             txt = f"{t}\n{d}".strip() if t else d.strip()
             if txt and txt not in self._existing_specs:
                 self._existing_specs.append(txt)
-            syms = {s.name for s in bundle.spec.interface}
-            if bundle.idea.candidate and getattr(bundle.idea.candidate, "symbol", None):
-                syms.add(bundle.idea.candidate.symbol)
-            self._existing_symbols.append(syms)
+                syms = {s.name for s in bundle.spec.interface}
+                if bundle.idea.candidate and getattr(bundle.idea.candidate, "symbol", None):
+                    syms.add(bundle.idea.candidate.symbol)
+                self._existing_symbols.append(syms)
+                self._existing_refs.append((bundle.run_id, bundle.task_id))
 
     def verify(self, bundle: TaskBundle) -> tuple[list[GateResult], ArenaResult | None]:
         active_bundle = bundle
@@ -589,6 +597,31 @@ class _GatesAdapter:
             self.last_second_patch = sec
             return sec
 
+        def _on_gate(gate_name: str, gate_res: GateResult | None) -> None:
+            if self._progress_callback is None:
+                return
+            try:
+                if gate_res is None:
+                    self._progress_callback(
+                        {
+                            "stage": "validating",
+                            "current_task_id": active_bundle.task_id,
+                            "current_gate": gate_name,
+                            "current_operation": f"Running gate {gate_name} for {active_bundle.task_id}",
+                        }
+                    )
+                else:
+                    self._progress_callback(
+                        {
+                            "stage": "validating",
+                            "current_task_id": active_bundle.task_id,
+                            "current_gate": f"{gate_name}:{gate_res.verdict}",
+                            "event": f"{active_bundle.task_id}: {gate_name} -> {gate_res.verdict}",
+                        }
+                    )
+            except Exception:
+                pass
+
         ctx = GateContext(
             bundle=active_bundle.model_copy(update={"gate_results": []}),
             sandbox=self._sandbox,
@@ -599,9 +632,20 @@ class _GatesAdapter:
             attempt_number=len(active_bundle.attempt_history) + 1,
             existing_specs=list(self._existing_specs),
             existing_symbols=[set(s) for s in self._existing_symbols],
+            existing_refs=list(self._existing_refs),
             second_solution_fn=_generate_second_patch,
+            on_gate=_on_gate if self._progress_callback is not None else None,
         )
         results = self._pipeline.run(ctx)
+        for g in results:
+            if g.gate == "G5":
+                self.g5_ran = True
+                if "No existing specs to compare against" in (g.detail or ""):
+                    self.g5_no_candidates = True
+        for g in self._pipeline._gates:
+            if hasattr(g, "last_comparisons") and g.last_comparisons:
+                self.all_comparisons.extend(g.last_comparisons)
+                g.last_comparisons = []
         if ctx.bundle.second_patch is not None:
             self.last_second_patch = ctx.bundle.second_patch
         return results, ctx.bundle.arena_result
@@ -708,6 +752,18 @@ def run_pipeline(
     )
 
     solver_gen = SolutionGenerator(llm)
+    gates_adapter = _GatesAdapter(
+        gate_pipeline,
+        overlay_sandbox,
+        llm,
+        resolved_image,
+        test_cmd,
+        solver=solver_gen,
+        stubber=stubber_adapter,
+        run_inputs=run_inputs,
+    )
+    gates_adapter._progress_callback = progress_callback
+    store = FileStore(artifacts_dir)
     orchestrator = Orchestrator(
         config=config,
         ingestor=_IngestorAdapter(RepoIngestor(trusted_sandbox), resolved_image, test_cmd, provider),
@@ -717,43 +773,32 @@ def run_pipeline(
         stubber=stubber_adapter,
         solver=_SolverAdapter(solver_gen, stubber_adapter),
         test_gen=_TestGenAdapter(TestGenerator(llm)),
-        gates=_GatesAdapter(
-            gate_pipeline,
-            overlay_sandbox,
-            llm,
-            resolved_image,
-            test_cmd,
-            solver=solver_gen,
-            stubber=stubber_adapter,
-            run_inputs=run_inputs,
-        ),
+        gates=gates_adapter,
         eval_harness=_EvalAdapter(
             EvalHarness(llm, overlay_sandbox), stubber_adapter, resolved_image, test_cmd, config.models
         ),
-        store=FileStore(artifacts_dir),
+        store=store,
         llm=llm,
         sandbox=raw_sandbox,
         progress_callback=progress_callback,
     )
     summary = orchestrator.run(run_id, workspace_root)
-    try:
-        import json as _json
+    from factory.storage.store import _write_json
 
-        run_dir = artifacts_dir / "runs" / run_id
-        if run_dir.is_dir():
-            comparisons = list(dedupe_gate.last_comparisons)
-            evidence_status = "available" if comparisons else "no_candidates"
-            (run_dir / "diversity.json").write_text(
-                _json.dumps(
-                    {
-                        "run_id": run_id,
-                        "evidence_status": evidence_status,
-                        "comparisons": comparisons,
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
-    except Exception:
-        pass
+    run_dir = store._run_dir(run_id)
+    comparisons = list(gates_adapter.all_comparisons)
+    if comparisons:
+        evidence_status = "recorded"
+    elif gates_adapter.g5_no_candidates:
+        evidence_status = "no_candidates"
+    else:
+        evidence_status = "unavailable"
+    _write_json(
+        run_dir / "diversity.json",
+        {
+            "run_id": run_id,
+            "evidence_status": evidence_status,
+            "comparisons": comparisons,
+        },
+    )
     return summary

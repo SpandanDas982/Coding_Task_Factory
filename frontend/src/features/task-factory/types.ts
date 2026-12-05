@@ -42,7 +42,7 @@ export interface RunManifest {
   source_run_id: string | null
 }
 
-export type RunJobStatus = 'queued' | 'running' | 'completed' | 'failed'
+export type RunJobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'blocked'
 
 export interface CreateRunRequest {
   repo_url: string
@@ -80,6 +80,15 @@ export interface RunJobState {
   arena_status?: string | null
   retry_attempt?: number
   elapsed_s?: number
+  last_activity_at?: string | null
+  heartbeat_at?: string | null
+  current_operation?: string | null
+  completed_stages?: string[]
+  proposed?: number
+  accepted?: number
+  rejected?: number
+  errored?: number
+  blocked?: boolean
   events?: string[]
 }
 

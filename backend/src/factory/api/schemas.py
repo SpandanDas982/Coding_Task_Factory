@@ -57,7 +57,7 @@ class RunManifest(BaseModel):
     source_run_id: str | None = None
 
 
-RunJobStatus = Literal["queued", "running", "completed", "failed"]
+RunJobStatus = Literal["queued", "running", "completed", "failed", "blocked"]
 
 _GITHUB_REPO_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 _FULL_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -118,6 +118,15 @@ class RunJobState(BaseModel):
     arena_status: str | None = None
     retry_attempt: int = 0
     elapsed_s: float = 0.0
+    last_activity_at: str | None = None
+    heartbeat_at: str | None = None
+    current_operation: str | None = None
+    completed_stages: list[str] = Field(default_factory=list)
+    proposed: int = 0
+    accepted: int = 0
+    rejected: int = 0
+    errored: int = 0
+    blocked: bool = False
     events: list[str] = Field(default_factory=list)
 
 

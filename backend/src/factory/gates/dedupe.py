@@ -115,12 +115,17 @@ class DedupeGate:
             other_symbols = (
                 ctx.existing_symbols[idx] if idx < len(ctx.existing_symbols) else set()
             )
+            comp_run_id, comp_task_id = (
+                ctx.existing_refs[idx]
+                if idx < len(ctx.existing_refs)
+                else (bundle.run_id, f"existing-{idx + 1}")
+            )
             self.last_comparisons.append(
                 {
                     "task_id": bundle.task_id,
                     "attempt_number": ctx.attempt_number,
-                    "compared_run_id": bundle.run_id,
-                    "compared_task_id": f"existing-{idx + 1}",
+                    "compared_run_id": comp_run_id,
+                    "compared_task_id": comp_task_id,
                     "compared_symbols": sorted(other_symbols),
                     "similarity": round(float(sim), 4),
                     "method": used_method,

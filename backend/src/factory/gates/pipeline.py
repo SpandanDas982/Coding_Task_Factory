@@ -16,9 +16,13 @@ class GatePipeline:
         """Execute gates in order, append to bundle.gate_results, and return collected GateResults."""
         results: list[GateResult] = []
         for gate in self._gates:
+            if ctx.on_gate is not None:
+                ctx.on_gate(gate.name, None)
             result = gate.run(ctx)
             results.append(result)
             ctx.bundle.gate_results.append(result)
+            if ctx.on_gate is not None:
+                ctx.on_gate(gate.name, result)
             if result.verdict in ("fail", "error"):
                 break
         return results

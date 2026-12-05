@@ -18,6 +18,7 @@ class RunInputs(BaseModel):
     existing_titles: list[str] = Field(default_factory=list)
     existing_specs: list[str] = Field(default_factory=list)
     existing_symbols: list[list[str]] = Field(default_factory=list)
+    existing_refs: list[tuple[str, str]] = Field(default_factory=list)
 
 
 def _is_replay_copy(run_id: str, task_data: dict[str, Any]) -> bool:
@@ -86,6 +87,7 @@ def gather_run_inputs(
     titles: list[str] = []
     specs: list[str] = []
     symbols: list[list[str]] = []
+    refs: list[tuple[str, str]] = []
 
     for run_id, task_id, data in discovered:
         idea = data.get("idea", {})
@@ -99,6 +101,7 @@ def gather_run_inputs(
         spec_text = f"{title}\n{desc}".strip() if title else desc.strip()
         if spec_text:
             specs.append(spec_text)
+            refs.append((run_id, task_id))
 
         sym_set: set[str] = set()
         for sig in spec.get("interface", []):
@@ -115,6 +118,7 @@ def gather_run_inputs(
         existing_titles=titles,
         existing_specs=specs,
         existing_symbols=symbols,
+        existing_refs=refs,
     )
 
 
@@ -188,6 +192,7 @@ def _recover_legacy_inputs(artifacts_dir: Path, source_run_id: str, source_mtime
     titles: list[str] = []
     specs: list[str] = []
     symbols: list[list[str]] = []
+    refs: list[tuple[str, str]] = []
 
     for run_id, task_id, data in discovered:
         idea = data.get("idea", {})
@@ -201,6 +206,7 @@ def _recover_legacy_inputs(artifacts_dir: Path, source_run_id: str, source_mtime
         spec_text = f"{title}\n{desc}".strip() if title else desc.strip()
         if spec_text:
             specs.append(spec_text)
+            refs.append((run_id, task_id))
 
         sym_set: set[str] = set()
         for sig in spec.get("interface", []):
