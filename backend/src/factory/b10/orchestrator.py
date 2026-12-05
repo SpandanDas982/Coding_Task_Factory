@@ -186,64 +186,19 @@ class Orchestrator:
         ideas: list[TaskIdea] = []
 
         try:
-            cache_file: Path | None = None
-            store_dir = getattr(self._store, "base_dir", None) or getattr(self._store, "root", None)
-            if not self._config.replay_mode and store_dir is not None and workspace_root is not None:
-                cache_root = Path(store_dir).parent / ".cache"
-                cache_key = hashlib.sha256(
-                    f"{self._config.repo_url}|{self._config.repo_sha}".encode("utf-8")
-                ).hexdigest()[:16]
-                cache_file = cache_root / f"ingest_analyze_{cache_key}.json"
+            self._emit_progress(stage="ingesting", event="Ingesting repository and checking baseline")
+            t0 = time.monotonic()
+            repo_spec = self._ingestor.ingest(
+                self._config.repo_url,
+                self._config.repo_sha,
+                workspace_root=workspace_root,
+            )
+            stage_durations["ingest"] = round(time.monotonic() - t0, 4)
 
-            loaded_from_cache = False
-            if cache_file is not None and cache_file.exists():
-                try:
-                    cached = json.loads(cache_file.read_text(encoding="utf-8"))
-                    cached_spec = RepoSpec.model_validate(cached["repo_spec"])
-                    cached_candidates = [Candidate.model_validate(c) for c in cached["candidates"]]
-                    local_path = getattr(cached_spec, "local_path", "")
-                    if not local_path or Path(local_path).exists():
-                        repo_spec = cached_spec
-                        candidates = cached_candidates
-                        stage_durations["ingest"] = 0.0
-                        stage_durations["analyze"] = 0.0
-                        loaded_from_cache = True
-                        self._emit_progress(
-                            stage="analyzing",
-                            event="Loaded cached repository baseline and AST/coverage analysis",
-                        )
-                except Exception:
-                    loaded_from_cache = False
-
-            if not loaded_from_cache:
-                self._emit_progress(stage="ingesting", event="Ingesting repository and checking baseline")
-                t0 = time.monotonic()
-                repo_spec = self._ingestor.ingest(
-                    self._config.repo_url,
-                    self._config.repo_sha,
-                    workspace_root=workspace_root,
-                )
-                stage_durations["ingest"] = round(time.monotonic() - t0, 4)
-
-                self._emit_progress(stage="analyzing", event="Analyzing AST and test coverage")
-                t0 = time.monotonic()
-                candidates = self._analyzer.rank_candidates(repo_spec)
-                stage_durations["analyze"] = round(time.monotonic() - t0, 4)
-
-                if cache_file is not None and hasattr(repo_spec, "model_dump"):
-                    try:
-                        cache_file.parent.mkdir(parents=True, exist_ok=True)
-                        cache_file.write_text(
-                            json.dumps(
-                                {
-                                    "repo_spec": repo_spec.model_dump(mode="json"),
-                                    "candidates": [c.model_dump(mode="json") for c in candidates],
-                                }
-                            ),
-                            encoding="utf-8",
-                        )
-                    except Exception:
-                        pass
+            self._emit_progress(stage="analyzing", event="Analyzing AST and test coverage")
+            t0 = time.monotonic()
+            candidates = self._analyzer.rank_candidates(repo_spec)
+            stage_durations["analyze"] = round(time.monotonic() - t0, 4)
 
             self._emit_progress(
                 stage="proposing",
