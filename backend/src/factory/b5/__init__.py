@@ -116,6 +116,7 @@ class TaskProposer:
             for c in candidates
             if not c.file.startswith("docs/")
             and not c.file.startswith("tests/")
+            and not c.file.startswith("examples/")
             and not c.file.startswith(".")
         ]
         prio_candidates = [
@@ -148,15 +149,30 @@ class TaskProposer:
             ]
         other_candidates = [c for c in code_candidates if c not in prio_candidates]
         if not prio_candidates:
-            # Prefer non-dunder/non-private modules first when scores tie on generic repos.
+            # Prefer non-dunder/non-private modules and files not already covered in seen_titles.
+            seen_blob = " ".join(seen_titles)
             other_candidates.sort(
                 key=lambda c: (
+                    c.file in seen_blob or c.symbol.lower() in seen_blob,
+                    not c.file.startswith("src/"),
                     c.file.endswith("/__init__.py") or c.file == "__init__.py" or c.file.rsplit("/", 1)[-1].startswith("_"),
                     -c.score,
                 )
             )
         ordered_candidates = prio_candidates + other_candidates
-        selected = ordered_candidates[: max(quota * 2, 10)] if ordered_candidates else candidates[: max(quota * 2, 5)]
+        # Pick up to 1-2 top candidates per distinct file so the proposer explores multiple modules.
+        selected: list[Candidate] = []
+        file_counts: dict[str, int] = {}
+        limit = max(quota * 3, 12)
+        for c in ordered_candidates:
+            if file_counts.get(c.file, 0) >= 2:
+                continue
+            selected.append(c)
+            file_counts[c.file] = file_counts.get(c.file, 0) + 1
+            if len(selected) >= limit:
+                break
+        if not selected:
+            selected = candidates[: max(quota * 2, 5)]
 
         summary = [
             {
@@ -179,6 +195,7 @@ class TaskProposer:
                 "(never include tests/ or protected config files). "
                 "Each idea MUST be fully implementable by modifying ONLY the candidate's target_files. "
                 "Do not propose features that require modifying files outside target_files or altering external classes. "
+                "Propose distinct features across DIFFERENT files and symbols; never repeat or paraphrase any title in existing_titles. "
                 "Return JSON matching {'ideas': [TaskIdea...]}."
             )
         else:
@@ -190,6 +207,7 @@ class TaskProposer:
                 "(never include tests/ or protected config files). "
                 "Each idea MUST be fully implementable by modifying ONLY the candidate's target_files. "
                 "Do not propose features that require modifying files outside target_files or altering external classes. "
+                "Propose distinct features across DIFFERENT files and symbols; never repeat or paraphrase any title in existing_titles. "
                 "Return JSON matching {'ideas': [TaskIdea...]}."
             )
         messages = [

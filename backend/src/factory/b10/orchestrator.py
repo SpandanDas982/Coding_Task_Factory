@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import inspect
+import json
 import logging
 import re
 import time
@@ -173,6 +175,8 @@ class Orchestrator:
             raise FactoryError("max_wall_time_s must be > 0")
 
         deadline = time.monotonic() + self._config.budgets.max_wall_time_s
+        if hasattr(self._llm, "set_deadline"):
+            self._llm.set_deadline(deadline)
         start_time = time.monotonic()
         stage_durations: dict[str, float] = {}
         total_retry_time_s = 0.0
@@ -182,19 +186,64 @@ class Orchestrator:
         ideas: list[TaskIdea] = []
 
         try:
-            self._emit_progress(stage="ingesting", event="Ingesting repository and checking baseline")
-            t0 = time.monotonic()
-            repo_spec = self._ingestor.ingest(
-                self._config.repo_url,
-                self._config.repo_sha,
-                workspace_root=workspace_root,
-            )
-            stage_durations["ingest"] = round(time.monotonic() - t0, 4)
+            cache_file: Path | None = None
+            store_dir = getattr(self._store, "base_dir", None) or getattr(self._store, "root", None)
+            if not self._config.replay_mode and store_dir is not None and workspace_root is not None:
+                cache_root = Path(store_dir).parent / ".cache"
+                cache_key = hashlib.sha256(
+                    f"{self._config.repo_url}|{self._config.repo_sha}".encode("utf-8")
+                ).hexdigest()[:16]
+                cache_file = cache_root / f"ingest_analyze_{cache_key}.json"
 
-            self._emit_progress(stage="analyzing", event="Analyzing AST and test coverage")
-            t0 = time.monotonic()
-            candidates = self._analyzer.rank_candidates(repo_spec)
-            stage_durations["analyze"] = round(time.monotonic() - t0, 4)
+            loaded_from_cache = False
+            if cache_file is not None and cache_file.exists():
+                try:
+                    cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                    cached_spec = RepoSpec.model_validate(cached["repo_spec"])
+                    cached_candidates = [Candidate.model_validate(c) for c in cached["candidates"]]
+                    local_path = getattr(cached_spec, "local_path", "")
+                    if not local_path or Path(local_path).exists():
+                        repo_spec = cached_spec
+                        candidates = cached_candidates
+                        stage_durations["ingest"] = 0.0
+                        stage_durations["analyze"] = 0.0
+                        loaded_from_cache = True
+                        self._emit_progress(
+                            stage="analyzing",
+                            event="Loaded cached repository baseline and AST/coverage analysis",
+                        )
+                except Exception:
+                    loaded_from_cache = False
+
+            if not loaded_from_cache:
+                self._emit_progress(stage="ingesting", event="Ingesting repository and checking baseline")
+                t0 = time.monotonic()
+                repo_spec = self._ingestor.ingest(
+                    self._config.repo_url,
+                    self._config.repo_sha,
+                    workspace_root=workspace_root,
+                )
+                stage_durations["ingest"] = round(time.monotonic() - t0, 4)
+
+                self._emit_progress(stage="analyzing", event="Analyzing AST and test coverage")
+                t0 = time.monotonic()
+                candidates = self._analyzer.rank_candidates(repo_spec)
+                stage_durations["analyze"] = round(time.monotonic() - t0, 4)
+
+                if cache_file is not None and hasattr(repo_spec, "model_dump"):
+                    try:
+                        cache_file.parent.mkdir(parents=True, exist_ok=True)
+                        cache_file.write_text(
+                            json.dumps(
+                                {
+                                    "repo_spec": repo_spec.model_dump(mode="json"),
+                                    "candidates": [c.model_dump(mode="json") for c in candidates],
+                                }
+                            ),
+                            encoding="utf-8",
+                        )
+                    except Exception:
+                        pass
 
             self._emit_progress(
                 stage="proposing",
@@ -284,7 +333,7 @@ class Orchestrator:
             )
             t_task_start = time.monotonic()
             bundle, retry_dur = self._process_task_with_timing(
-                run_id, task_id, repo_spec, initial_idea, candidates, seen_titles
+                run_id, task_id, repo_spec, initial_idea, candidates, seen_titles, deadline=deadline
             )
             total_retry_time_s += retry_dur
             stage_durations[f"task_{idx}"] = round(time.monotonic() - t_task_start, 4)
@@ -392,6 +441,8 @@ class Orchestrator:
         idea: TaskIdea,
         candidates: list[Candidate],
         seen_titles: set[str],
+        *,
+        deadline: float | None = None,
     ) -> tuple[TaskBundle, float]:
         max_retries = self._config.budgets.max_retries_per_task
         attempt = 0
@@ -408,6 +459,8 @@ class Orchestrator:
         retry_time_s = 0.0
 
         while True:
+            if deadline is not None and time.monotonic() > deadline:
+                raise BudgetExhaustedError("Wall-time budget exhausted")
             attempt += 1
             t_attempt_start = time.monotonic()
             try:
@@ -477,11 +530,12 @@ class Orchestrator:
                 )
                 gate_results, arena_result = self._gates.verify(bundle)
                 last_gate = gate_results[-1].gate if gate_results else None
-                arena_st = (
-                    f"{len(arena_result.killed_hashes)} killed / {len(arena_result.survived_hashes)} survived"
-                    if arena_result is not None
-                    else None
-                )
+                if arena_result is not None:
+                    killed_count = sum(1 for v in arena_result.outcomes.values() if v == "killed")
+                    survived_count = sum(1 for v in arena_result.outcomes.values() if v == "survived")
+                    arena_st = f"{killed_count} killed / {survived_count} survived"
+                else:
+                    arena_st = None
                 self._emit_progress(
                     stage="validating",
                     current_task_id=task_id,
@@ -511,6 +565,8 @@ class Orchestrator:
                     )
 
                 if _all_gates_accepted(bundle.idea.task_type, gate_results):
+                    if deadline is not None and time.monotonic() > deadline:
+                        raise BudgetExhaustedError("Wall-time budget exhausted before evaluation")
                     self._emit_progress(
                         stage="evaluating",
                         model_role="EVALUATOR",

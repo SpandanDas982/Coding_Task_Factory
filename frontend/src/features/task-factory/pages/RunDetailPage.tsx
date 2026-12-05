@@ -157,10 +157,13 @@ export function RunDetailPage({ runId }: { runId: string }) {
   const summary = runData?.summary;
   const manifest = runData?.manifest;
   const job = runData?.job;
-  const proposed = summary?.proposed ?? 0;
-  const accepted = summary?.accepted ?? 0;
-  const rejected = summary?.rejected ?? 0;
-  const errored = summary?.errored ?? 0;
+  const isJobActive = job?.status === 'queued' || job?.status === 'running';
+  const proposed = isJobActive ? (job?.proposed ?? summary?.proposed ?? 0) : (summary?.proposed ?? job?.proposed ?? 0);
+  const accepted = isJobActive ? (job?.accepted ?? summary?.accepted ?? 0) : (summary?.accepted ?? job?.accepted ?? 0);
+  const rejected = isJobActive ? (job?.rejected ?? summary?.rejected ?? 0) : (summary?.rejected ?? job?.rejected ?? 0);
+  const errored = isJobActive ? (job?.errored ?? summary?.errored ?? 0) : (summary?.errored ?? job?.errored ?? 0);
+  const tokensUsed = isJobActive ? (job?.tokens_used ?? summary?.tokens_used ?? 0) : (summary?.tokens_used ?? job?.tokens_used ?? 0);
+  const sandboxOpsUsed = isJobActive ? (job?.sandbox_ops ?? summary?.sandbox_ops_used ?? 0) : (summary?.sandbox_ops_used ?? job?.sandbox_ops ?? 0);
   const acceptanceRate = proposed > 0 ? ((accepted / proposed) * 100).toFixed(1) : '0.0';
   const mode = manifest?.mode ?? (runId.includes('replay') ? 'replay' : 'live');
   const failureReason = summary?.errors?.[0] ?? job?.error ?? null;
@@ -330,11 +333,11 @@ export function RunDetailPage({ runId }: { runId: string }) {
             <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Tokens Used</div>
             <div className="mt-2 flex items-baseline justify-between">
               <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
-                {isLoading ? <Skeleton className="h-8 w-16" /> : (summary?.tokens_used ?? 0).toLocaleString()}
+                {isLoading ? <Skeleton className="h-8 w-16" /> : tokensUsed.toLocaleString()}
               </span>
               <span className="text-xs text-muted-foreground flex items-center gap-1">
                 <Coins className="size-3.5 text-muted-foreground" />
-                {summary?.sandbox_ops_used ? `${summary.sandbox_ops_used} ops` : ''}
+                {sandboxOpsUsed ? `${sandboxOpsUsed} ops` : ''}
               </span>
             </div>
           </Card>

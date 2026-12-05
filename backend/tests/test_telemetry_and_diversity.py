@@ -13,6 +13,7 @@ from factory.api.app import create_app
 from factory.api.schemas import CreateRunRequest
 from factory.b0.config import BudgetConfig, FactoryConfig
 from factory.b0.schemas import (
+    ArenaResult,
     Candidate,
     EvalResult,
     GateResult,
@@ -110,7 +111,13 @@ def _make_orchestrator(tmp_path: Path, events: list[dict[str, object]]) -> Orche
                     GateResult(gate="G6", verdict="pass"),
                     GateResult(gate="G7", verdict="pass"),
                 ],
-                None,
+                ArenaResult(
+                    outcomes={
+                        "alt_1": "killed",
+                        "alt_2": "survived",
+                        "alt_3": "invalid",
+                    }
+                ),
             )
         ),
         eval_harness=SimpleNamespace(
@@ -152,9 +159,10 @@ def test_orchestrator_emits_full_stage_telemetry_and_op_count(tmp_path: Path) ->
     ):
         assert expected in stages, f"Missing stage {expected} in {stages}"
 
-    # Verify op_count (not ops_used) is reported
+    # Verify op_count (not ops_used) is reported and ArenaResult outcomes are formatted
     assert any(e.get("sandbox_ops") == 7 for e in events)
     assert any(e.get("tokens_used") == 321 for e in events)
+    assert any(e.get("arena_status") == "1 killed / 1 survived" for e in events)
 
 
 def test_job_worker_persists_heartbeat_and_terminal_state(tmp_path: Path, monkeypatch) -> None:
@@ -244,3 +252,41 @@ def test_dedupe_preserves_genuine_refs_and_diversity_api(tmp_path: Path) -> None
     assert len(body["comparisons"]) == 1
     assert body["comparisons"][0]["compared_run_id"] == "prior-run-99"
     assert body["comparisons"][0]["compared_task_id"] == "task-002"
+
+
+def test_proposer_excludes_examples_and_diversifies_src_candidates() -> None:
+    from factory.b5 import TaskProposer
+
+    captured_candidates: list[dict] = []
+
+    class _FakeProposerLLM:
+        def complete(self, role: str, messages: list[dict], schema=None):
+            payload = json.loads(messages[-1]["content"])
+            captured_candidates.extend(payload["candidates"])
+            return SimpleNamespace(
+                content=json.dumps(
+                    {
+                        "ideas": [
+                            {
+                                "task_type": "B",
+                                "title": "Add formatter option",
+                                "rationale": "Helpful",
+                                "target_files": ["src/click/formatting.py"],
+                            }
+                        ]
+                    }
+                ),
+                parsed=None,
+            )
+
+    proposer = TaskProposer(_FakeProposerLLM())
+    cands = [
+        Candidate(file="examples/aliases/aliases.py", symbol="Config.read_config", kind="method", start_line=1, end_line=10, loc=10, score=1.0),
+        Candidate(file="src/click/formatting.py", symbol="HelpFormatter", kind="class", start_line=1, end_line=50, loc=50, score=0.7),
+        Candidate(file="src/click/types.py", symbol="ParamType", kind="class", start_line=1, end_line=50, loc=50, score=0.6),
+    ]
+    ideas = proposer.propose(cands, "B", quota=1, existing_titles=["Old Config.read_config"])
+    assert len(ideas) == 1
+    assert all(not c["file"].startswith("examples/") for c in captured_candidates)
+    assert captured_candidates[0]["file"].startswith("src/")
+

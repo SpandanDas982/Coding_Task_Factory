@@ -206,7 +206,22 @@ class _IngestorAdapter:
         self._provider = provider
 
     def ingest(self, url: str, sha: str, workspace_root: Path) -> RepoSpec:
-        return self._ingestor.ingest(
+        import hashlib
+        import json
+
+        cache_dir = workspace_root / ".ctf_cache"
+        key = hashlib.sha256(
+            f"{url}|{sha}|{self._image_tag}|{self._test_cmd}|{self._provider}".encode("utf-8")
+        ).hexdigest()[:24]
+        cache_path = cache_dir / f"ingest-{key}.json"
+        if cache_path.is_file():
+            try:
+                cached = RepoSpec.model_validate(json.loads(cache_path.read_text(encoding="utf-8")))
+                if cached.baseline_ok and cached.local_path and Path(cached.local_path).is_dir():
+                    return cached
+            except Exception:
+                pass
+        spec = self._ingestor.ingest(
             url,
             sha,
             workspace_root=workspace_root,
@@ -214,6 +229,13 @@ class _IngestorAdapter:
             test_cmd=self._test_cmd,
             runtime_provider=self._provider,
         )
+        if spec.baseline_ok:
+            try:
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                cache_path.write_text(spec.model_dump_json(indent=2), encoding="utf-8")
+            except Exception:
+                pass
+        return spec
 
 
 def _decode_coverage_idx(b64_line: str) -> str:
@@ -239,6 +261,24 @@ class _AnalyzerAdapter:
         self._task_type = task_type
 
     def rank_candidates(self, repo_spec: RepoSpec) -> list[Candidate]:
+        import hashlib
+        import json
+
+        cache_dir = (
+            Path(repo_spec.local_path).parent / ".ctf_cache"
+            if repo_spec.local_path
+            else None
+        )
+        key = hashlib.sha256(
+            f"{repo_spec.sha}|{self._task_type}|{repo_spec.image_tag}|{repo_spec.test_cmd}".encode("utf-8")
+        ).hexdigest()[:24]
+        cache_path = cache_dir / f"analyze-{key}.json" if cache_dir is not None else None
+        if cache_path is not None and cache_path.is_file():
+            try:
+                raw = json.loads(cache_path.read_text(encoding="utf-8"))
+                return [Candidate.model_validate(item) for item in raw]
+            except Exception:
+                pass
         repo_files = _read_repo_files(repo_spec.local_path, include_tests=True)
         base_cmd = repo_spec.test_cmd.replace("--junitxml=/tmp/out/junit.xml", "").strip()
         cov_target = "src" if any(p.startswith("src/") for p in repo_files) else "."
@@ -266,7 +306,17 @@ class _AnalyzerAdapter:
                 f"stdout_tail={res.stdout_tail[-400:]!r} stderr_tail={res.stderr_tail[-400:]!r}"
             )
         cov_map = parse_coverage_json(json_line) if res.exit_code == 0 and json_line else {}
-        return self._analyzer.rank_candidates(repo_spec, coverage=cov_map, task_type=self._task_type)
+        ranked = self._analyzer.rank_candidates(repo_spec, coverage=cov_map, task_type=self._task_type)
+        if cache_path is not None and cache_dir is not None and ranked:
+            try:
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                cache_path.write_text(
+                    json.dumps([c.model_dump(mode="json") for c in ranked], indent=2),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
+        return ranked
 
 
 class _ProposerAdapter:

@@ -118,7 +118,7 @@ class DedupeGate:
             comp_run_id, comp_task_id = (
                 ctx.existing_refs[idx]
                 if idx < len(ctx.existing_refs)
-                else (bundle.run_id, f"existing-{idx + 1}")
+                else ("unknown", "unknown")
             )
             self.last_comparisons.append(
                 {

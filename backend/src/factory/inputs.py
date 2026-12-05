@@ -223,4 +223,5 @@ def _recover_legacy_inputs(artifacts_dir: Path, source_run_id: str, source_mtime
         existing_titles=titles,
         existing_specs=specs,
         existing_symbols=symbols,
+        existing_refs=refs,
     )

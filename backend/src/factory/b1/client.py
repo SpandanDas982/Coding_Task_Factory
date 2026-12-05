@@ -60,6 +60,7 @@ class NebiusLLMClient:
         self._timeout_s = timeout_s
         self._backoff_base_s = max(0.0, backoff_base_s)
         self._sdk_client = sdk_client
+        self._deadline: float | None = None
 
         self._call_index = 0
         self._tokens_used = 0
@@ -175,9 +176,15 @@ class NebiusLLMClient:
                 f"LLM token budget exceeded ({self._tokens_used}/{self._budgets.max_tokens})"
             )
 
+    def set_deadline(self, deadline: float | None) -> None:
+        """Set a monotonic wall-time deadline for subsequent LLM calls."""
+        self._deadline = deadline
+
     def _call_with_retry(self, fn: Callable[[], Any]) -> Any:
         last_error: Exception | None = None
         for attempt in range(self._max_retries + 1):
+            if self._deadline is not None and time.monotonic() > self._deadline:
+                raise FactoryError("LLM call aborted: wall-time budget exceeded")
             try:
                 return fn()
             except Exception as exc:
@@ -185,7 +192,13 @@ class NebiusLLMClient:
                     raise FactoryError(f"Non-retryable LLM client error: {exc}") from exc
                 last_error = exc
                 if attempt < self._max_retries and self._backoff_base_s > 0:
-                    time.sleep(self._backoff_base_s * (2**attempt))
+                    delay = self._backoff_base_s * (2**attempt)
+                    if self._deadline is not None:
+                        remaining = self._deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise FactoryError("LLM call aborted: wall-time budget exceeded") from exc
+                        delay = min(delay, remaining)
+                    time.sleep(delay)
         raise FactoryError(f"LLM SDK call failed after retries: {last_error}") from last_error
 
     def _next_replay_entry(self, kind: str, req_hash: str) -> dict[str, Any]:
