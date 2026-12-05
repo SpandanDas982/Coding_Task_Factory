@@ -46,18 +46,18 @@ export function FaqSection() {
   return (
     <section
       id="faq"
-      className="mx-auto max-w-4xl px-4 sm:px-6 py-20 border-t border-white/8"
+      className="mx-auto max-w-4xl px-4 sm:px-6 py-20 border-t border-border/60"
     >
       <div className="space-y-3 mb-10">
-        <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#8a8f9e]">
+        <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-muted-foreground">
           FAQ
         </p>
-        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#f4f4f6]">
+        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
           Technical questions, answered directly.
         </h2>
       </div>
 
-      <div className="divide-y divide-white/8 border-y border-white/8">
+      <div className="divide-y divide-border/60 border-y border-border/60">
         {FAQS.map((item, idx) => {
           const isOpen = openIndex === idx;
           return (
@@ -68,18 +68,18 @@ export function FaqSection() {
                 onClick={() => setOpenIndex(isOpen ? null : idx)}
                 className="w-full flex items-center justify-between gap-4 text-left cursor-pointer"
               >
-                <span className="text-sm sm:text-base font-medium text-[#f4f4f6]">
+                <span className="text-sm sm:text-base font-medium text-foreground">
                   {item.q}
                 </span>
                 <ChevronDown
-                  className={`h-4 w-4 text-[#8a8f9e] shrink-0 transition-transform ${
+                  className={`h-4 w-4 text-muted-foreground shrink-0 transition-transform ${
                     isOpen ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
                 />
               </button>
               {isOpen && (
-                <p className="mt-3 text-sm text-[#8a8f9e] leading-relaxed pr-6">
+                <p className="mt-3 text-sm text-muted-foreground leading-relaxed pr-6">
                   {item.a}
                 </p>
               )}

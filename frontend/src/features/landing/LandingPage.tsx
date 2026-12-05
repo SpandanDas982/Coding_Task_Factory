@@ -14,7 +14,7 @@ interface LandingPageProps {
 
 export function LandingPage({ onOpenDashboard }: LandingPageProps) {
   return (
-    <div className="landing-surface min-h-dvh w-full overflow-x-clip antialiased">
+    <div className="min-h-dvh w-full overflow-x-clip bg-background text-foreground antialiased">
       <Navbar onOpenDashboard={onOpenDashboard} />
       <main>
         <HeroSection onOpenDashboard={onOpenDashboard} />

@@ -34,8 +34,27 @@ export function DiversityPage({ initialRunId }: { initialRunId?: string }) {
         if (ignore) return;
         setAvailableRuns(res.runs);
         if (!initialRunId && res.runs.length > 0) {
-          const found24 = res.runs.find((r) => r.includes('smoke-24') && !r.includes('replay'));
-          setSelectedRunId(found24 || res.runs[0]);
+          void (async () => {
+            let fallbackNoCandidates: string | null = null;
+            for (const r of [...res.runs].reverse()) {
+              try {
+                const div = await getDiversity(r);
+                if (ignore) return;
+                if (div.comparisons.length > 0 || div.evidence_status === 'recorded') {
+                  setSelectedRunId(r);
+                  return;
+                }
+                if (div.evidence_status === 'no_candidates' && !fallbackNoCandidates) {
+                  fallbackNoCandidates = r;
+                }
+              } catch {
+                // ignore probe errors
+              }
+            }
+            if (!ignore) {
+              setSelectedRunId(fallbackNoCandidates || res.runs[0]);
+            }
+          })();
         }
       })
       .catch((err) => {

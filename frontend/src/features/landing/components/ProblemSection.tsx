@@ -58,12 +58,12 @@ export function ProblemSection() {
   const current = PROBLEMS[selected];
 
   return (
-    <section className="mx-auto max-w-6xl px-4 sm:px-6 py-20 border-t border-white/8">
+    <section className="mx-auto max-w-6xl px-4 sm:px-6 py-20 border-t border-border/60">
       <div className="max-w-2xl space-y-3 mb-12">
-        <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#8a8f9e]">
+        <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-muted-foreground">
           The Problem
         </p>
-        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#f4f4f6]">
+        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
           Generating coding tasks is easy. Proving they&apos;re reliable isn&apos;t.
         </h2>
       </div>
@@ -80,20 +80,20 @@ export function ProblemSection() {
                 onClick={() => setSelected(idx)}
                 className={`w-full text-left rounded-xl border p-4 transition-colors cursor-pointer ${
                   active
-                    ? 'border-violet-400/45 bg-[#131520]'
-                    : 'border-white/8 bg-[#0d0f16] hover:border-white/15'
+                    ? 'border-secondary/60 bg-muted/60'
+                    : 'border-border/60 bg-card hover:border-border'
                 }`}
               >
                 <div className="flex items-center gap-2.5 mb-1.5">
                   <Icon
-                    className={`h-4 w-4 ${active ? 'text-violet-300' : 'text-[#8a8f9e]'}`}
+                    className={`h-4 w-4 ${active ? 'text-secondary' : 'text-muted-foreground'}`}
                     aria-hidden="true"
                   />
-                  <span className="text-sm font-medium text-[#f4f4f6]">
+                  <span className="text-sm font-medium text-foreground">
                     {item.title}
                   </span>
                 </div>
-                <p className="text-xs text-[#8a8f9e] leading-relaxed">
+                <p className="text-xs text-muted-foreground leading-relaxed">
                   {item.summary}
                 </p>
               </button>
@@ -101,21 +101,21 @@ export function ProblemSection() {
           })}
         </div>
 
-        <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-[#0d0f16] overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/8 px-4 py-3 bg-[#11131c]">
-            <span className="font-mono text-xs text-[#c4c8d4]">{current.label}</span>
-            <span className="font-mono text-[11px] text-violet-300">
+        <div className="lg:col-span-7 rounded-2xl border border-border bg-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border/60 px-4 py-3 bg-muted/40">
+            <span className="font-mono text-xs text-foreground">{current.label}</span>
+            <span className="font-mono text-[11px] text-secondary">
               {current.status}
             </span>
           </div>
 
           <div className="p-5 space-y-4">
-            <pre className="overflow-x-auto rounded-xl border border-white/8 bg-[#090a0f] p-4 font-mono text-xs text-[#d8dce6] leading-relaxed">
+            <pre className="overflow-x-auto rounded-xl border border-border/60 bg-background p-4 font-mono text-xs text-foreground leading-relaxed">
               <code>{current.code}</code>
             </pre>
 
-            <div className="rounded-xl border border-white/8 bg-[#12141d] px-4 py-3 font-mono text-xs text-[#a1a6b5]">
-              <span className="text-violet-300 mr-2">$</span>
+            <div className="rounded-xl border border-border/60 bg-muted/40 px-4 py-3 font-mono text-xs text-muted-foreground">
+              <span className="text-secondary mr-2">$</span>
               {current.output}
             </div>
           </div>

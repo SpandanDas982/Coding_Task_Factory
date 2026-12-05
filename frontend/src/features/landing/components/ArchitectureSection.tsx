@@ -78,13 +78,13 @@ export function ArchitectureSection() {
   return (
     <section
       id="architecture"
-      className="mx-auto max-w-6xl px-4 sm:px-6 py-20 border-t border-white/8"
+      className="mx-auto max-w-6xl px-4 sm:px-6 py-20 border-t border-border/60"
     >
       <div className="max-w-2xl space-y-3 mb-12">
-        <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#8a8f9e]">
+        <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-muted-foreground">
           Architecture
         </p>
-        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#f4f4f6]">
+        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
           Every stage is bounded, inspected, and recorded.
         </h2>
       </div>
@@ -105,20 +105,20 @@ export function ArchitectureSection() {
                 onClick={() => setActiveIndex(idx)}
                 className={`w-full text-left flex items-center justify-between rounded-xl border px-4 py-3 transition-colors cursor-pointer ${
                   isActive
-                    ? 'border-violet-400/50 bg-[#141620]'
-                    : 'border-white/8 bg-[#0d0f16] hover:border-white/15'
+                    ? 'border-secondary/60 bg-muted/60'
+                    : 'border-border/60 bg-card hover:border-border'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-xs text-[#8a8f9e] tabular-nums w-5">
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums w-5">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
-                  <span className="text-sm font-medium text-[#f4f4f6]">
+                  <span className="text-sm font-medium text-foreground">
                     {stage.title}
                   </span>
                 </div>
                 {isDecision && (
-                  <span className="font-mono text-[10px] text-amber-300">
+                  <span className="font-mono text-[10px] text-warning">
                     Accept · Repair · Reject
                   </span>
                 )}
@@ -127,14 +127,14 @@ export function ArchitectureSection() {
           })}
         </div>
 
-        <div className="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl border border-white/10 bg-[#0d0f16] p-6 space-y-4">
-          <div className="font-mono text-xs text-violet-300">
+        <div className="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl border border-border bg-card p-6 space-y-4">
+          <div className="font-mono text-xs text-secondary">
             Stage {String(activeIndex + 1).padStart(2, '0')} / {STAGES.length}
           </div>
-          <h3 className="text-xl font-semibold text-[#f4f4f6]">
+          <h3 className="text-xl font-semibold text-foreground">
             {activeStage.title}
           </h3>
-          <p className="text-sm text-[#a1a6b5] leading-relaxed">
+          <p className="text-sm text-muted-foreground leading-relaxed">
             {activeStage.purpose}
           </p>
 

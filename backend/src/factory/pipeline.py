@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from factory.b0.config import BudgetConfig, FactoryConfig, ModelConfig
 from factory.b0.contracts import LLMClient, SandboxRunner
@@ -651,6 +651,7 @@ def run_pipeline(
     budgets: BudgetConfig | None = None,
     llm_override: LLMClient | None = None,
     sandbox_override: SandboxRunner | None = None,
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> RunSummary:
     """Wire all blocks B1-B12 and execute an E2E Coding Task Factory run."""
     resolved_image = image_tag or os.getenv("CONTREE_IMAGE", "ctf-alpine320-pytest:latest")
@@ -693,13 +694,14 @@ def run_pipeline(
     overlay_sandbox = _RepoOverlaySandbox(raw_sandbox)
 
     stubber_adapter = _StubberAdapter(Stubber(), overlay_sandbox, task_type=config.task_type)
+    dedupe_gate = DedupeGate()
     gate_pipeline = GatePipeline(
         [
             FailPassGate(),
             RegressionGate(),
             FlakinessGate(),
             ShortcutGate(),
-            DedupeGate(),
+            dedupe_gate,
             SpecAlignGate(),
             SecondSolutionGate(),
         ]
@@ -731,5 +733,27 @@ def run_pipeline(
         store=FileStore(artifacts_dir),
         llm=llm,
         sandbox=raw_sandbox,
+        progress_callback=progress_callback,
     )
-    return orchestrator.run(run_id, workspace_root)
+    summary = orchestrator.run(run_id, workspace_root)
+    try:
+        import json as _json
+
+        run_dir = artifacts_dir / "runs" / run_id
+        if run_dir.is_dir():
+            comparisons = list(dedupe_gate.last_comparisons)
+            evidence_status = "available" if comparisons else "no_candidates"
+            (run_dir / "diversity.json").write_text(
+                _json.dumps(
+                    {
+                        "run_id": run_id,
+                        "evidence_status": evidence_status,
+                        "comparisons": comparisons,
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+    except Exception:
+        pass
+    return summary

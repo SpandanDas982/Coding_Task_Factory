@@ -22,7 +22,6 @@ import {
   GitPullRequest,
   Sun,
   Moon,
-  Home,
   GitBranch,
   LogOut,
 } from 'lucide-react';

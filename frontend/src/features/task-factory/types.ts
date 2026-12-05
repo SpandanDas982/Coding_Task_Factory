@@ -69,6 +69,18 @@ export interface RunJobState {
   started_at?: string | null
   finished_at?: string | null
   error?: string | null
+  stage?: string | null
+  current_task_index?: number | null
+  total_tasks?: number | null
+  current_task_id?: string | null
+  model_role?: string | null
+  tokens_used?: number
+  sandbox_ops?: number
+  current_gate?: string | null
+  arena_status?: string | null
+  retry_attempt?: number
+  elapsed_s?: number
+  events?: string[]
 }
 
 export interface RunResponse {

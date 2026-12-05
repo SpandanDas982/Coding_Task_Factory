@@ -341,7 +341,56 @@ export function RunDetailPage({ runId }: { runId: string }) {
             </div>
           </div>
 
-          {/* Tasks Table */}
+        {/* Live Execution Progress */}
+        {runData?.job && (jobStatus === 'queued' || jobStatus === 'running' || jobStatus === 'failed') && (
+          <Card className="p-4 border-border/50 bg-card/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Badge
+                  variant={jobStatus === 'failed' ? 'destructive' : 'secondary'}
+                  className="font-mono text-[11px] uppercase"
+                >
+                  {jobStatus}
+                </Badge>
+                {runData.job.stage && (
+                  <span className="font-mono text-xs text-foreground">
+                    Stage: {runData.job.stage}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-muted-foreground tabular-nums">
+                {typeof runData.job.elapsed_s === 'number' && (
+                  <span>Elapsed: {runData.job.elapsed_s.toFixed(1)}s</span>
+                )}
+                {runData.job.total_tasks != null && (
+                  <span>
+                    Task: {runData.job.current_task_index ?? 0}/{runData.job.total_tasks}
+                  </span>
+                )}
+                {runData.job.model_role && <span>Role: {runData.job.model_role}</span>}
+                <span>Tokens: {(runData.job.tokens_used ?? 0).toLocaleString()}</span>
+                <span>Sandbox ops: {runData.job.sandbox_ops ?? 0}</span>
+                {runData.job.current_gate && <span>Gate: {runData.job.current_gate}</span>}
+                {runData.job.arena_status && <span>Arena: {runData.job.arena_status}</span>}
+                {(runData.job.retry_attempt ?? 0) > 0 && (
+                  <span>Retry: {runData.job.retry_attempt}</span>
+                )}
+              </div>
+            </div>
+            {runData.job.events && runData.job.events.length > 0 && (
+              <div className="rounded-md border border-border/40 bg-muted/30 p-2.5 font-mono text-[11px] text-muted-foreground space-y-1 max-h-28 overflow-y-auto">
+                {runData.job.events.slice(-6).map((ev, i) => (
+                  <div key={i} className="truncate">
+                    <span className="text-secondary mr-1.5">&gt;</span>
+                    {ev}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
+
+        {/* Tasks Table */}
           <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader className="bg-muted/30 border-b border-border/40">
@@ -370,9 +419,11 @@ export function RunDetailPage({ runId }: { runId: string }) {
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-10 text-muted-foreground text-sm">
                       {tasks.length === 0
-                        ? proposed === 0 && !isLoading
-                          ? '0 tasks proposed (no proposals emitted; distinct from rejected tasks)'
-                          : 'No tasks recorded for this run'
+                        ? jobStatus === 'queued' || jobStatus === 'running'
+                          ? 'Pipeline is currently running — tasks will appear here as they are generated and validated.'
+                          : proposed === 0 && !isLoading
+                            ? '0 tasks proposed (no proposals emitted; distinct from rejected tasks)'
+                            : 'No tasks recorded for this run'
                         : 'No tasks match the active filters'}
                     </TableCell>
                   </TableRow>

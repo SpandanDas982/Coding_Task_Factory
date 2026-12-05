@@ -73,19 +73,19 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
         {/* Left copy */}
         <div className="lg:col-span-6 space-y-6">
-          <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-violet-300">
+          <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-secondary">
             EVIDENCE-DRIVEN AI CODING INFRASTRUCTURE
           </p>
 
-          <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight text-[#f4f4f6] leading-[1.08]">
+          <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight text-foreground leading-[1.08]">
             Build coding benchmarks you can trust.
           </h1>
 
-          <p className="text-lg sm:text-xl text-[#c4c8d4] font-normal leading-snug">
+          <p className="text-lg sm:text-xl text-foreground/85 font-normal leading-snug">
             Without unreliable tests, ambiguous tasks or unverifiable results.
           </p>
 
-          <p className="text-sm sm:text-base text-[#8a8f9e] leading-relaxed max-w-xl">
+          <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl">
             Transform real repositories into executable coding challenges. Validate them
             through isolated execution, adversarial testing and reproducible evidence
             before using them to evaluate AI models.
@@ -95,7 +95,7 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
             <button
               type="button"
               onClick={onOpenDashboard}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#f4f4f6] px-5 py-2.5 text-sm font-semibold text-[#090a0f] hover:bg-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer"
             >
               Explore Dashboard
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -104,7 +104,7 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
               href="https://github.com/SGOD-pro/Coding_Task_Factory"
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#12141d] px-5 py-2.5 text-sm font-medium text-[#e4e6ed] hover:border-white/25 hover:bg-[#171925] transition-colors"
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground hover:bg-muted/60 transition-colors"
             >
               View GitHub
             </a>
@@ -118,19 +118,19 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
           onMouseLeave={resetTilt}
         >
           <div
-            className="iso-plane rounded-2xl border border-white/10 bg-[#0d0f16] p-5 sm:p-6 shadow-2xl"
+            className="iso-plane rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-2xl"
             style={{
               transform: `rotateX(${4 + tilt.x}deg) rotateY(${-5 + tilt.y}deg)`,
             }}
           >
-            <div className="flex items-center justify-between border-b border-white/8 pb-3 mb-5">
+            <div className="flex items-center justify-between border-b border-border/60 pb-3 mb-5">
               <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-violet-400" />
-                <span className="font-mono text-[11px] text-[#c4c8d4]">
+                <span className="h-2 w-2 rounded-full bg-secondary" />
+                <span className="font-mono text-[11px] text-foreground">
                   SWYRITH Pipeline
                 </span>
               </div>
-              <span className="font-mono text-[10px] text-[#8a8f9e] rounded border border-white/10 px-2 py-0.5">
+              <span className="font-mono text-[10px] text-muted-foreground rounded border border-border px-2 py-0.5">
                 Workflow demonstration — not live execution
               </span>
             </div>

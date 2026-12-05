@@ -107,6 +107,18 @@ class RunJobState(BaseModel):
     finished_at: str | None = None
     error: str | None = None
     idempotency_key: str | None = None
+    stage: str | None = None
+    current_task_index: int | None = None
+    total_tasks: int | None = None
+    current_task_id: str | None = None
+    model_role: str | None = None
+    tokens_used: int = 0
+    sandbox_ops: int = 0
+    current_gate: str | None = None
+    arena_status: str | None = None
+    retry_attempt: int = 0
+    elapsed_s: float = 0.0
+    events: list[str] = Field(default_factory=list)
 
 
 class CreateRunResponse(BaseModel):

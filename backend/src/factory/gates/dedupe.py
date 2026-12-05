@@ -58,8 +58,10 @@ class DedupeGate:
 
     def __init__(self, threshold: float = 0.85) -> None:
         self._threshold = threshold
+        self.last_comparisons: list[dict[str, object]] = []
 
     def run(self, ctx: GateContext) -> GateResult:
+        self.last_comparisons = []
         bundle = ctx.bundle
         if not bundle.spec:
             return GateResult(
@@ -112,6 +114,17 @@ class DedupeGate:
 
             other_symbols = (
                 ctx.existing_symbols[idx] if idx < len(ctx.existing_symbols) else set()
+            )
+            self.last_comparisons.append(
+                {
+                    "task_id": bundle.task_id,
+                    "attempt_number": ctx.attempt_number,
+                    "compared_run_id": bundle.run_id,
+                    "compared_task_id": f"existing-{idx + 1}",
+                    "compared_symbols": sorted(other_symbols),
+                    "similarity": round(float(sim), 4),
+                    "method": used_method,
+                }
             )
             if current_symbols or other_symbols:
                 symbol_overlap = bool(current_symbols & other_symbols)

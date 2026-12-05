@@ -201,10 +201,45 @@ class RunJobManager:
         return CreateRunResponse(run_id=run_id, status="queued", deduplicated=False)
 
     def _run_worker(self, job: RunJobState) -> None:
+        start_monotonic = time.monotonic()
+
+        def _on_progress(update: dict[str, Any]) -> None:
+            with self._lock:
+                if "stage" in update and update["stage"] is not None:
+                    job.stage = str(update["stage"])
+                if "current_task_index" in update:
+                    job.current_task_index = update["current_task_index"]
+                if "total_tasks" in update:
+                    job.total_tasks = update["total_tasks"]
+                if "current_task_id" in update:
+                    job.current_task_id = update["current_task_id"]
+                if "model_role" in update:
+                    job.model_role = update["model_role"]
+                if "tokens_used" in update and update["tokens_used"] is not None:
+                    job.tokens_used = int(update["tokens_used"])
+                if "sandbox_ops" in update and update["sandbox_ops"] is not None:
+                    job.sandbox_ops = int(update["sandbox_ops"])
+                if "current_gate" in update:
+                    job.current_gate = update["current_gate"]
+                if "arena_status" in update:
+                    job.arena_status = update["arena_status"]
+                if "retry_attempt" in update and update["retry_attempt"] is not None:
+                    job.retry_attempt = int(update["retry_attempt"])
+                job.elapsed_s = round(time.monotonic() - start_monotonic, 2)
+                event_msg = update.get("event")
+                if isinstance(event_msg, str) and event_msg.strip():
+                    clean_msg = event_msg.strip()[:200]
+                    if not job.events or job.events[-1] != clean_msg:
+                        job.events = [*job.events[-24:], clean_msg]
+                self._write_job(job)
+
         try:
             with self._lock:
                 job.status = "running"
+                job.stage = "ingesting"
+                job.total_tasks = job.tasks
                 job.worker_pid = os.getpid()
+                job.events = [*job.events[-24:], "Worker started; ingesting repository"]
                 self._write_job(job)
 
             budgets = BudgetConfig(
@@ -225,9 +260,13 @@ class RunJobManager:
                 image_tag=os.getenv("CONTREE_IMAGE", _DEFAULT_IMAGE),
                 test_cmd=_DEFAULT_TEST_CMD,
                 budgets=budgets,
+                progress_callback=_on_progress,
             )
             with self._lock:
                 job.status = "failed" if summary.blocked and summary.accepted == 0 and summary.errored > 0 else "completed"
+                job.stage = "failed" if job.status == "failed" else "completed"
+                job.tokens_used = summary.tokens_used
+                job.elapsed_s = round(time.monotonic() - start_monotonic, 2)
                 job.finished_at = _utc_now()
                 if summary.errors and job.status == "failed":
                     job.error = summary.errors[0]
@@ -236,8 +275,11 @@ class RunJobManager:
             err_msg = f"Pipeline execution failed: {type(exc).__name__}: {exc}"
             with self._lock:
                 job.status = "failed"
+                job.stage = "failed"
+                job.elapsed_s = round(time.monotonic() - start_monotonic, 2)
                 job.finished_at = _utc_now()
                 job.error = err_msg
+                job.events = [*job.events[-24:], err_msg[:200]]
                 self._write_job(job)
                 self._mark_summary_interrupted(job.run_id, err_msg)
         finally:

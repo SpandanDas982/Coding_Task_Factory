@@ -249,7 +249,7 @@ export function RunsPage() {
                       <SelectGroup>
                         <SelectLabel>Tasks</SelectLabel>
                         <SelectItem value={"A"}>Type A (Restore)</SelectItem>
-                        <SelectItem value={"B"}>Type B (Restore)</SelectItem>
+                        <SelectItem value={"B"}>Type B ((Feature))</SelectItem>
 
                       </SelectGroup>
                     </SelectContent>

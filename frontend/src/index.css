@@ -198,25 +198,6 @@
 }
 
 /* Landing page utilities — GPU-friendly transforms & reduced motion */
-.landing-surface {
-  background-color: #090a0f;
-  color: #f4f4f6;
-}
-
-.landing-card {
-  background-color: #0f1117;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.landing-card-elevated {
-  background-color: #141620;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.landing-hairline {
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
 .iso-stage {
   perspective: 1200px;
 }

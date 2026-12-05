@@ -126,6 +126,7 @@ class Orchestrator:
         store: Store,
         llm: Any | None = None,
         sandbox: Any | None = None,
+        progress_callback: Any | None = None,
     ) -> None:
         self._config = config
         self._ingestor = ingestor
@@ -140,6 +141,22 @@ class Orchestrator:
         self._store = store
         self._llm = llm
         self._sandbox = sandbox
+        self._progress_callback = progress_callback
+
+    def _emit_progress(self, **kwargs: Any) -> None:
+        if self._progress_callback is None:
+            return
+        try:
+            tokens_used = getattr(self._llm, "tokens_used", 0) if self._llm is not None else 0
+            sandbox_ops = getattr(self._sandbox, "ops_used", 0) if self._sandbox is not None else 0
+            payload = {
+                "tokens_used": int(tokens_used or 0),
+                "sandbox_ops": int(sandbox_ops or 0),
+                **kwargs,
+            }
+            self._progress_callback(payload)
+        except Exception:
+            pass
 
     def run(self, run_id: str, workspace_root: Path) -> RunSummary:
         if not run_id or not run_id.strip():
@@ -161,6 +178,7 @@ class Orchestrator:
         ideas: list[TaskIdea] = []
 
         try:
+            self._emit_progress(stage="ingesting", event="Ingesting repository and checking baseline")
             t0 = time.monotonic()
             repo_spec = self._ingestor.ingest(
                 self._config.repo_url,
@@ -169,10 +187,16 @@ class Orchestrator:
             )
             stage_durations["ingest"] = round(time.monotonic() - t0, 4)
 
+            self._emit_progress(stage="analyzing", event="Analyzing AST and test coverage")
             t0 = time.monotonic()
             candidates = self._analyzer.rank_candidates(repo_spec)
             stage_durations["analyze"] = round(time.monotonic() - t0, 4)
 
+            self._emit_progress(
+                stage="proposing",
+                model_role="proposer",
+                event=f"Proposing up to {self._config.tasks} task(s)",
+            )
             t0 = time.monotonic()
             ideas = self._proposer.propose(repo_spec, candidates, self._config.tasks)
             stage_durations["propose"] = round(time.monotonic() - t0, 4)
