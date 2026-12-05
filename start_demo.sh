@@ -7,6 +7,7 @@ cd "$ROOT_DIR"
 export PYTHONPATH="${ROOT_DIR}/backend/src"
 export CTF_ARTIFACTS_DIR="${CTF_ARTIFACTS_DIR:-${ROOT_DIR}/samples/runs}"
 export CTF_ENABLE_RUN_SUBMISSION="0"
+export VITE_DEMO_MODE="1"
 
 BACKEND_PID=""
 cleanup() {

@@ -21,12 +21,27 @@ export function useGitHubAuth() {
   return ctx;
 }
 
+const isLocalDemoMode = () =>
+  import.meta.env.VITE_DEMO_MODE === '1' &&
+  typeof window !== 'undefined' &&
+  (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
+
 export function GitHubAuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = React.useState<GitHubSessionInfo | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
   const refreshSession = React.useCallback(async () => {
+    if (isLocalDemoMode()) {
+      setSession({
+        authenticated: true,
+        configured: false,
+        user: { id: 0, login: 'local-demo', avatar_url: '' },
+      });
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {

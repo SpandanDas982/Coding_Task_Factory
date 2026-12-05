@@ -8,11 +8,10 @@ Built for Hackathon Track 1. The current release is a working prototype, not a p
 
 ## Results at a glance
 
-- **Final fresh Track 1 runs (`tinydb` @ `811910c`)**: `3 / 3` accepted (`2` Type A, `1` Type B), `211,149` tokens, `34m 09s` combined wall time.
-- **Zero-inference deterministic replay**: `0.0s` provider time and exact SHA-256 parity across all 7 non-timing artifacts on both Type A and Type B replays.
-- **Task Passport integrity**: `6 / 6` packaged sample passports verified (`valid: true, missing_paths: [], mismatches: []`).
-- **Cumulative fresh Track 1 audit**: `6` proposed, `4` accepted (`66.7%` of proposed), `2` rejected, `5` errored/blocked across all 11 historical fresh attempts (including early coverage-fix iterations).
-- **Automated checks**: `239 passed, 5 skipped` in `pytest -q` (Docker tests skipped in sandbox); `5 passed` in `pytest tests/test_p5_docker.py -v` with Docker; `npm run build` passed.
+- **Track 1 Harbor 0.25.x submission (`pallets/click` @ `c06d2d0`)**: `5 / 5` distinct Type B tasks qualified (`nop=0.0`, `oracle=1.0`, `err=0`).
+- **Task Passport integrity**: `5 / 5` packaged Click sample passports verified (`valid: true, missing_paths: [], mismatches: []`).
+- **Automated checks**: `253 passed` (`4` pre-existing failures) in offline backend suite; `pnpm build` passed (`3.76s`).
+- **Historical TinyDB runs (`tinydb` @ `811910c`, archived locally)**: `3 / 3` accepted (`2` Type A, `1` Type B), `211,149` tokens, `34m 09s` combined wall time, with `0.0s` provider-time replay parity.
 
 ![SWYRITH Runs Dashboard](docs/assets/dashboard-runs.png)
 
@@ -140,16 +139,14 @@ CTF_ARTIFACTS_DIR=../samples/runs .venv/bin/uvicorn \
 cd frontend && npm install && npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Open <http://127.0.0.1:5173/dashboard/runs> to inspect `final-track1-type-a-v9`, `final-track1-type-a-v9-replay`, `final-track1-type-b-v2`, and `final-track1-type-b-v2-replay`.
+Open <http://127.0.0.1:5173/dashboard/runs> (or run `./start_demo.sh`) to inspect `click-h3-qualify-002`, `click-h4-batch-004`, `click-h4-1796504874-62cf`, and `click-h4-1796508566-87a9`.
 
-> **Sandbox requirement for actual execution replay:** Inspecting `samples/runs/` and running `factory verify-passport` require only Python 3.12. Re-executing `factory replay` (which re-runs all sandboxed tests against recorded `llm.jsonl` responses without new inference calls) requires a running Docker daemon, the repository's evaluation image, and the original run's `artifacts/runs/<run_id>/llm.jsonl` journal.
+> **Sandbox requirement for actual execution replay:** Inspecting `samples/runs/` and running `factory verify-passport` require only Python 3.12. Re-executing `factory replay` requires a running Docker daemon, the repository's evaluation image, and the original run's `llm.jsonl` journal.
 
 ## 3-minute time-compressed demo plan
 
-Live Type A/B generation takes ~17 minutes per run (`1045.29s` for Type A, `1003.65s` for Type B; see per-stage timings in [docs/EVIDENCE.md](docs/EVIDENCE.md)). For live judging, use this time-compressed walkthrough:
-
-1. **0:00–1:30 (Sampled Live & Replay Runs)**: Open `/dashboard/runs` backed by `samples/runs/`. Walk through `final-track1-type-a-v9` (`task-001` spec, G1–G7 gates with explicit Type A G2 skip, Arena killing `2394b0c388799356`, Passport, WEAK/STRONG failure analysis) and `/dashboard/compare` showing `0.0s` provider time and exact SHA-256 replay parity.
-2. **1:30–2:30 (Local Verification & Docker Proof)**: Run `factory verify-passport` on `samples/runs/` and `pytest tests/test_p5_docker.py -v` (`5 passed in 16.74s` against real Docker).
+1. **0:00–1:30 (Sampled Click Runs)**: Run `./start_demo.sh` and open `/dashboard/runs` backed by `samples/runs/`. Walk through the 5 distinct Click tasks (`Config.read_config`, `get_current_context`, `pass_context`, `pass_obj`, `make_pass_decorator`), G1–G7 gates, Arena, Passport, and WEAK/STRONG evaluations.
+2. **1:30–2:30 (Harbor & Passport Verification)**: Show `samples/harbor_tasks/` and `samples/evidence/harbor/manifest.json` (`nop=0.0`, `oracle=1.0`, `err=0` across all 5 packages).
 3. **2:30–3:00 (Issue-to-PR Extension)**: Show `/dashboard/issue-pr` and the authorized draft PR `SGOD-pro/ctf-evaluation-lab#1` with its passing CI run `47315999404`.
 
 ## Run locally
@@ -281,7 +278,7 @@ SWYRITH aims to reduce manual benchmark preparation and false confidence in gene
 
 ## Licensing & repository metadata (for owner approval)
 
-- **Recommended License**: **MIT License** — permissive, standard for Python evaluation tooling, and compatible with the pinned evaluation target (`tinydb`, MIT). `samples/runs/` redistributes modified and derived full-file Python source snapshots (`reference_files/`, `stub_files/`, `second_files/`) from `tinydb` (MIT), documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Add a root `LICENSE` file after owner sign-off.
+- **Recommended License**: **MIT License** — permissive, standard for Python evaluation tooling, and compatible with the pinned evaluation targets (`click` BSD-3-Clause, `tinydb` MIT). `samples/runs/` and `samples/harbor_tasks/` redistribute modified and derived full-file Python source snapshots (`reference_files/`, `stub_files/`, `second_files/`) from `pallets/click` (BSD-3-Clause), documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Add a root `LICENSE` file after owner sign-off.
 - **Recommended Repository Description**: `SWYRITH by SWYRA — Adversarial coding-task generation, G1–G7 validation, Task Passports, and deterministic replay for AI coding benchmarks.`
 - **Recommended Topics**: `ai-evaluation`, `coding-benchmarks`, `llm-eval`, `adversarial-testing`, `python`, `fastapi`, `react`, `docker`
 

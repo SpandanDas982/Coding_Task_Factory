@@ -2,9 +2,30 @@
 
 > **By SWYRA** — *Intelligence, backed by proof.*
 
-**Final Verdict: `SUBMISSION_READY` (Track 1 Demo Minimum & Core Requirements Met; Multi-Repo Stretch Target Deferred)**
+**Current Track 1 Harbor 0.25.x Submission (`pallets/click` @ `c06d2d0a6aee6bcc50bd8257be2a4a592f4e75d0`)**
 
-This report records the verified live, replay, Docker, browser, and Issue-to-PR evidence on branch `fix/track1-demo`.
+---
+
+## 0. Current Track 1 Submission (`pallets/click`, Harbor 0.25.x)
+
+Five distinct Type B tasks targeting `pallets/click` are packaged in `samples/harbor_tasks/` with dashboard artifacts in `samples/runs/` and raw Harbor verifier evidence in `samples/evidence/harbor/`:
+
+| Package | Target Symbol | Harbor NOP | Harbor Oracle | Raw Verifier Check |
+|---|---|---|---|---|
+| `click-h3-qualify-002-task-001` | `examples/aliases/aliases.py` (`Config.read_config`) | `0.0` (`err=0`) | `1.0` (`err=0`) | `verdict_verified(0/3)` → `(3/3)` |
+| `click-h4-batch-004-task-001` | `src/click/globals.py` (`get_current_context`) | `0.0` (`err=0`) | `1.0` (`err=0`) | `verdict_verified(0/6)` → `(6/6)` |
+| `click-h4-1796504874-62cf-task-001` | `src/click/decorators.py` (`pass_context`) | `0.0` (`err=0`) | `1.0` (`err=0`) | `verdict_verified(0/5)` → `(5/5)` |
+| `click-h4-1796504874-62cf-task-002` | `src/click/decorators.py` (`pass_obj`) | `0.0` (`err=0`) | `1.0` (`err=0`) | `verdict_verified(0/6)` → `(6/6)` |
+| `click-h4-1796508566-87a9-task-001` | `src/click/decorators.py` (`make_pass_decorator`) | `0.0` (`err=0`) | `1.0` (`err=0`) | `verdict_verified(0/10)` → `(10/10)` |
+
+- **Passports**: `5/5` verified (`valid=True`, `missing_paths=[]`, `mismatches=[]`).
+- **Provenance & Disclosures**: Core task ideas, specs, reference solutions, and hidden tests were generated autonomously with strict solver blindness (`WEAK`/`STRONG`/`SOLVER_A`/`SOLVER_B` never receive hidden tests or reference solutions; `TEST_WRITER` never receives reference solutions). Post-export Harbor packaging manually reclassified backward-compatibility tests from `fail_to_pass` to `pass_to_pass` (preserving all tests in `p2p_junit.xml`) and pruned the duplicate `Config.read_config` candidate (`click-h4-batch-001-task-001`).
+
+---
+
+## Historical TinyDB (`msiemens/tinydb`) Experiments (Archived)
+
+> **Note:** The TinyDB sample runs below (`final-track1-*`) have been moved to the private local archive (`artifacts/archive/samples_runs/`) and are no longer part of `samples/runs/`. They are retained here strictly as historical benchmark records.
 
 ---
 

@@ -250,7 +250,7 @@ def list_verified_harbor_tasks(harbor_dir: Path) -> list[str]:
         try:
             ev = json.loads(ev_path.read_text(encoding="utf-8"))
             expected_sha = ev.get("package_sha256")
-            if expected_sha and expected_sha != _compute_package_sha256(p):
+            if not expected_sha or expected_sha != _compute_package_sha256(p):
                 continue
             if ev.get("nop_raw_check") == "missing_raw_verifier_files" or ev.get("oracle_raw_check") == "missing_raw_verifier_files":
                 continue

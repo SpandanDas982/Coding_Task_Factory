@@ -25,7 +25,7 @@ from factory.b0.schemas import (
 from factory.b7 import SolutionGenerator
 from factory.b10.orchestrator import Orchestrator
 from factory.harbor import compute_harbor_reward, export_harbor_task
-from factory.harbor.qualify import list_verified_harbor_tasks, parse_harbor_result
+from factory.harbor.qualify import _compute_package_sha256, list_verified_harbor_tasks, parse_harbor_result
 from factory.storage.store import FileStore
 
 
@@ -111,7 +111,15 @@ def test_parse_harbor_result_and_verified_listing(tmp_path: Path) -> None:
     t1.mkdir(parents=True)
     (t1 / "task.toml").write_text('version = "1.0"\n', encoding="utf-8")
     (t1 / "harbor_evidence.json").write_text(
-        json.dumps({"nop_reward": 0.0, "nop_exceptions": 0, "oracle_reward": 1.0, "oracle_exceptions": 0}),
+        json.dumps(
+            {
+                "package_sha256": _compute_package_sha256(t1),
+                "nop_reward": 0.0,
+                "nop_exceptions": 0,
+                "oracle_reward": 1.0,
+                "oracle_exceptions": 0,
+            }
+        ),
         encoding="utf-8",
     )
     t2 = hdir / "task-unverified"
