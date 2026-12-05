@@ -72,8 +72,8 @@ This report records the verified live, replay, Docker, browser, and Issue-to-PR 
   - `arena.json` recorded `outcomes: {"2394b0c388799356": "killed", "816715d245618d76": "invalid", "a188750888790c12": "invalid"}` with `repair_attempt: 0`.
   - In `artifacts/runs/final-track1-type-a-v9/llm.jsonl`, `arena_generator` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, call `2`) produced spec-violating alternatives (`incorrect_stores_hash_instead_of_hashval` storing `hash(hashval)` instead of `hashval`, and `incorrect_leaves_unhashable_hashval` leaving unhashable `hashval` assigned). `arena_witness` (`nvidia/Nemotron-3.5-Super-VL`, call `4`) produced a valid `R3` witness (`QueryInstance(test=lambda doc: True, hashval=(numpy.array([1, 2]),))`). The test suite killed `2394b0c388799356` directly without requiring repair (`repair_attempt: 0`).
   - In `final-track1-type-a-v9/task-002` and `final-track1-type-b-v2/task-001`, all 3 Arena alternatives were `invalid` (`repair_attempt: 0`).
-- **Fixture-Based Test Repair (Distinct from Live Runs)**:
-  - No live TinyDB run triggered a bounded test repair (`repair_attempt: 0` across all live runs). Test repair killing **6 of 6** qualified alternatives was demonstrated in the controlled fixture (`judge-fixture/task-001`, requirement `R1` expired-coupon witness `[100.0, 0.1, True]`).
+- **Fixture-Based Test Repair (Unretained Earlier Report, Distinct from Live Runs)**:
+  - No live TinyDB run triggered a bounded test repair (`repair_attempt: 0` across all live runs). An earlier fixture report (`judge-fixture/task-001`, requirement `R1` expired-coupon witness `[100.0, 0.1, True]`) recorded **6 of 6** qualified alternatives killed after bounded test repair, but `judge-fixture` artifacts are not retained in committed `artifacts/` or `samples/runs/` (the retained fixture run on disk is `demo-type-b-001`).
 
 ---
 

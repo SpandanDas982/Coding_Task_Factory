@@ -6,6 +6,16 @@ SWYRITH is an evidence-driven platform for generating and evaluating AI coding t
 
 Built for Hackathon Track 1. The current release is a working prototype, not a production-ready service.
 
+## Results at a glance
+
+- **Final fresh Track 1 runs (`tinydb` @ `811910c`)**: `3 / 3` accepted (`2` Type A, `1` Type B), `211,149` tokens, `34m 09s` combined wall time.
+- **Zero-inference deterministic replay**: `0.0s` provider time and exact SHA-256 parity across all 7 non-timing artifacts on both Type A and Type B replays.
+- **Task Passport integrity**: `6 / 6` packaged sample passports verified (`valid: true, missing_paths: [], mismatches: []`).
+- **Cumulative fresh Track 1 audit**: `6` proposed, `4` accepted (`66.7%` of proposed), `2` rejected, `5` errored/blocked across all 11 historical fresh attempts (including early coverage-fix iterations).
+- **Automated checks**: `239 passed, 5 skipped` in `pytest -q` (Docker tests skipped in sandbox); `5 passed` in `pytest tests/test_p5_docker.py -v` with Docker; `npm run build` passed.
+
+![SWYRITH Runs Dashboard](docs/assets/dashboard-runs.png)
+
 ## The problem
 
 AI-generated coding benchmarks can look convincing while measuring the wrong things:
@@ -75,19 +85,9 @@ These are practical quality checks, not a formal proof of correctness. Invalid a
 
 A task requires expired coupons to raise an error. An incorrect implementation accepts expired coupons, but the initial tests do not catch it.
 
-SWYRITH's Arena identifies a requirement-linked counterexample, repairs the test suite within its retry budget and reruns validation. The controlled `judge-fixture` demonstrates this behavior: all six qualified wrong alternatives were rejected after repair. This is fixture evidence, separate from live repository generation.
+SWYRITH's Arena identifies a requirement-linked counterexample, repairs the test suite within its retry budget and reruns validation. An earlier fixture report (`judge-fixture`, not retained in committed artifacts) recorded 6 of 6 qualified wrong alternatives rejected after repair; in the committed live TinyDB runs (`final-track1-type-a-v9/task-001`), the Arena killed 1 qualified wrong implementation (`2394b0c388799356`) directly without needing repair (`repair_attempt: 0`).
 
 ## Measured results
-
-### Results at a glance
-
-- **Final fresh Track 1 runs (`tinydb` @ `811910c`)**: `3 / 3` accepted (`2` Type A, `1` Type B), `211,149` tokens, `34m 09s` combined wall time.
-- **Zero-inference deterministic replay**: `0.0s` provider time and exact SHA-256 parity across all 7 non-timing artifacts on both Type A and Type B replays.
-- **Task Passport integrity**: `6 / 6` packaged sample passports verified (`valid: true, missing_paths: [], mismatches: []`).
-- **Cumulative fresh Track 1 audit**: `6` proposed, `4` accepted (`66.7%` of proposed), `2` rejected, `5` errored/blocked across all 11 historical fresh attempts (including early coverage-fix iterations).
-- **Automated checks**: `239 passed, 5 skipped` in `pytest -q` (Docker tests skipped in sandbox); `5 passed` in `pytest tests/test_p5_docker.py -v` with Docker; `npm run build` passed.
-
-![SWYRITH Runs Dashboard](docs/assets/dashboard-runs.png)
 
 The final recorded Track 1 runs used [TinyDB](https://github.com/msiemens/tinydb), pinned to commit `811910ccf6eeb84a76bf5fdd8ce36800737edf22`.
 
@@ -281,7 +281,7 @@ SWYRITH aims to reduce manual benchmark preparation and false confidence in gene
 
 ## Licensing & repository metadata (for owner approval)
 
-- **Recommended License**: **MIT License** — permissive, standard for Python evaluation tooling, and compatible with the pinned evaluation target (`tinydb`, MIT). SWYRITH does not bundle third-party source repositories in its source tree; `samples/runs/` includes only generated task specifications, patches, tests, and integrity metadata for `tinydb` (MIT). Add a root `LICENSE` file after owner sign-off.
+- **Recommended License**: **MIT License** — permissive, standard for Python evaluation tooling, and compatible with the pinned evaluation target (`tinydb`, MIT). `samples/runs/` redistributes modified and derived full-file Python source snapshots (`reference_files/`, `stub_files/`, `second_files/`) from `tinydb` (MIT), documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Add a root `LICENSE` file after owner sign-off.
 - **Recommended Repository Description**: `SWYRITH by SWYRA — Adversarial coding-task generation, G1–G7 validation, Task Passports, and deterministic replay for AI coding benchmarks.`
 - **Recommended Topics**: `ai-evaluation`, `coding-benchmarks`, `llm-eval`, `adversarial-testing`, `python`, `fastapi`, `react`, `docker`
 
