@@ -1,3 +1,7 @@
 .env
 __pycache__
 workspace_e2e/
+logs/
+artifacts/
+
+.playwright-mcp/

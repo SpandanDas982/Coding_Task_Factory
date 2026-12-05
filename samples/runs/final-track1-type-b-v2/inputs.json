@@ -1,0 +1,19 @@
+{
+  "run_id": "final-track1-type-b-v2",
+  "existing_titles": [
+    "Add apply_coupon",
+    "Add tax_total"
+  ],
+  "existing_specs": [
+    "Add apply_coupon\nApply percentage coupon; expired coupons raise ValueError.",
+    "Add tax_total\nCompute total with non-negative tax rate."
+  ],
+  "existing_symbols": [
+    [
+      "apply_coupon"
+    ],
+    [
+      "tax_total"
+    ]
+  ]
+}

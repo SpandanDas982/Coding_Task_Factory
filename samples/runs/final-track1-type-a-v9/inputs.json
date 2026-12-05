@@ -1,0 +1,29 @@
+{
+  "run_id": "final-track1-type-a-v9",
+  "existing_titles": [
+    "Add apply_coupon",
+    "Add tax_total",
+    "Restore LRUCache.set in tinydb/utils.py",
+    "Add clear() method to MemoryStorage to reset stored data"
+  ],
+  "existing_specs": [
+    "Add apply_coupon\nApply percentage coupon; expired coupons raise ValueError.",
+    "Add tax_total\nCompute total with non-negative tax rate.",
+    "Restore LRUCache.set in tinydb/utils.py\nRestore the LRUCache.set method to ensure full coverage and correct behavior for LRU cache operations, including updating existing keys and managing capacity limits.",
+    "Add clear() method to MemoryStorage to reset stored data\nAdd a clear() method to the MemoryStorage class to programmatically empty the in-memory storage, enabling state reset without recreating the instance. This aligns with common storage interface patterns and improves usability for testing and state management."
+  ],
+  "existing_symbols": [
+    [
+      "apply_coupon"
+    ],
+    [
+      "tax_total"
+    ],
+    [
+      "LRUCache.set"
+    ],
+    [
+      "MemoryStorage"
+    ]
+  ]
+}
