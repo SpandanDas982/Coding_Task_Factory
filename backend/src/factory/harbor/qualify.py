@@ -5,8 +5,10 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from datetime import datetime, timezone
@@ -32,6 +34,39 @@ def _log_qualify(log_path: Path, message: str) -> None:
         f.flush()
 
 
+def _is_pid_alive(pid: int) -> bool:
+    """Return True if a process with the given PID is currently alive."""
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def reconcile_stale_status(status_path: Path, log_path: Path) -> None:
+    """Reconcile a stale 'running' qualify_status.json if its worker PID is no longer alive."""
+    if not status_path.is_file():
+        return
+    try:
+        data = json.loads(status_path.read_text(encoding="utf-8"))
+    except Exception:
+        return
+    if data.get("status") != "running":
+        return
+    worker_pid = data.get("worker_pid")
+    if isinstance(worker_pid, int) and _is_pid_alive(worker_pid):
+        return
+    data["status"] = "interrupted"
+    data["exit_reason"] = "stale_worker_reconciled"
+    data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    status_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    _log_qualify(log_path, f"Reconciled stale running status (worker_pid={worker_pid}).")
+
+
 def _write_qualify_status(
     status_path: Path,
     *,
@@ -44,10 +79,14 @@ def _write_qualify_status(
     target_count: int,
     exit_reason: str | None = None,
     tb: str | None = None,
+    last_progress: dict[str, Any] | None = None,
+    elapsed_s: float | None = None,
+    remaining_s: float | None = None,
 ) -> None:
     """Persist current qualification stage, terminal status, and exit reason."""
-    payload = {
+    payload: dict[str, Any] = {
         "status": status,
+        "worker_pid": os.getpid(),
         "current_stage": current_stage,
         "attempt": attempt,
         "max_attempts": max_attempts,
@@ -59,6 +98,12 @@ def _write_qualify_status(
         "traceback": tb,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
+    if last_progress is not None:
+        payload["last_progress"] = last_progress
+    if elapsed_s is not None:
+        payload["elapsed_s"] = round(elapsed_s, 1)
+    if remaining_s is not None:
+        payload["remaining_s"] = round(remaining_s, 1)
     status_path.parent.mkdir(parents=True, exist_ok=True)
     status_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
@@ -193,6 +238,7 @@ def run_qualification_loop(
     harbor_dir: Path = Path("artifacts/harbor_tasks"),
     workspace_root: Path = Path("/tmp/ctf-click-ws"),
     harbor_bin: str = "backend/.venv/bin/harbor",
+    heartbeat_interval_s: float = 10.0,
 ) -> list[str]:
     """Run bounded Type B generation and Harbor verification until target_count tasks qualify."""
     load_dotenv("backend/.env")
@@ -210,18 +256,81 @@ def run_qualification_loop(
         store = FileStore(artifacts_dir)
         log_path = artifacts_dir / "qualify.log"
         status_path = artifacts_dir / "qualify_status.json"
+        reconcile_stale_status(status_path, log_path)
         qualified = list_verified_harbor_tasks(harbor_dir)
         _log_qualify(log_path, f"Verified Harbor tasks ({len(qualified)}/{target_count}): {qualified}")
-        _write_qualify_status(
-            status_path,
-            status="running",
-            current_stage="init",
-            attempt=0,
-            max_attempts=max_attempts,
-            run_id=None,
-            qualified=qualified,
-            target_count=target_count,
-        )
+
+        state_lock = threading.Lock()
+        state: dict[str, Any] = {
+            "stage": "init",
+            "attempt": 0,
+            "run_id": None,
+            "last_progress": None,
+            "op_start_t": start_t,
+            "signal_reason": None,
+        }
+
+        def _persist_running(stage: str | None = None, progress: dict[str, Any] | None = None) -> None:
+            now = time.monotonic()
+            with state_lock:
+                if stage is not None and stage != state["stage"]:
+                    state["stage"] = stage
+                    state["op_start_t"] = now
+                if progress is not None:
+                    state["last_progress"] = progress
+                _write_qualify_status(
+                    status_path,
+                    status="running",
+                    current_stage=state["stage"],
+                    attempt=state["attempt"],
+                    max_attempts=max_attempts,
+                    run_id=state["run_id"],
+                    qualified=qualified,
+                    target_count=target_count,
+                    last_progress=state["last_progress"],
+                    elapsed_s=now - state["op_start_t"],
+                    remaining_s=max(0.0, overall_wall_time_s - (now - start_t)),
+                )
+
+        def _on_progress(payload: dict[str, Any]) -> None:
+            stage = payload.get("stage")
+            parts = [f"stage={stage}" if stage else None]
+            for key in ("model_role", "event", "gate", "verdict", "retry", "tokens_used", "sandbox_ops", "call_duration_s"):
+                if payload.get(key) is not None:
+                    parts.append(f"{key}={payload[key]}")
+            _log_qualify(log_path, "[progress] " + " ".join(p for p in parts if p))
+            _persist_running(stage=stage, progress=payload)
+
+        stop_hb = threading.Event()
+
+        def _heartbeat() -> None:
+            while not stop_hb.wait(heartbeat_interval_s):
+                now = time.monotonic()
+                with state_lock:
+                    op_elapsed = now - state["op_start_t"]
+                    rem = max(0.0, overall_wall_time_s - (now - start_t))
+                    cur_stage = state["stage"]
+                _log_qualify(log_path, f"[heartbeat] stage={cur_stage} op_elapsed={op_elapsed:.1f}s remaining={rem:.1f}s")
+                _persist_running()
+
+        hb_thread = threading.Thread(target=_heartbeat, name="qualify-heartbeat", daemon=True)
+        hb_thread.start()
+
+        prev_sigint = signal.getsignal(signal.SIGINT)
+        prev_sigterm = signal.getsignal(signal.SIGTERM)
+
+        def _handle_signal(signum: int, _frame: Any) -> None:
+            with state_lock:
+                state["signal_reason"] = f"signal:{signum}"
+            if signum == signal.SIGINT:
+                raise KeyboardInterrupt(f"Received signal {signum}")
+            raise SystemExit(128 + signum)
+
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGINT, _handle_signal)
+            signal.signal(signal.SIGTERM, _handle_signal)
+
+        _persist_running(stage="init")
 
         current_attempt = 0
         current_run_id: str | None = None
@@ -245,17 +354,11 @@ def run_qualification_loop(
                 deficit = target_count - len(qualified)
                 run_id = f"click-h4-{int(time.time())}-{os.urandom(2).hex()}"
                 current_run_id = run_id
+                with state_lock:
+                    state["attempt"] = attempt
+                    state["run_id"] = run_id
                 _log_qualify(log_path, f"\n--- Attempt {attempt}/{max_attempts}: {run_id} (deficit={deficit}) ---")
-                _write_qualify_status(
-                    status_path,
-                    status="running",
-                    current_stage="pipeline",
-                    attempt=attempt,
-                    max_attempts=max_attempts,
-                    run_id=run_id,
-                    qualified=qualified,
-                    target_count=target_count,
-                )
+                _persist_running(stage="pipeline")
 
                 summary = run_pipeline(
                     repo_url=repo_url,
@@ -272,6 +375,7 @@ def run_qualification_loop(
                         max_sandbox_ops=80,
                         max_retries_per_task=2,
                     ),
+                    progress_callback=_on_progress,
                 )
                 _log_qualify(
                     log_path,
@@ -388,7 +492,10 @@ def run_qualification_loop(
         except BaseException as exc:
             tb_str = traceback.format_exc()
             is_interrupt = isinstance(exc, (KeyboardInterrupt, SystemExit))
-            _log_qualify(log_path, f"Qualification terminated with {type(exc).__name__}: {exc}\n{tb_str}")
+            with state_lock:
+                sig_reason = state.get("signal_reason")
+            reason = sig_reason or f"exception:{type(exc).__name__}"
+            _log_qualify(log_path, f"Qualification terminated ({reason}): {exc}\n{tb_str}")
             _write_qualify_status(
                 status_path,
                 status="interrupted" if is_interrupt else "failed",
@@ -398,10 +505,16 @@ def run_qualification_loop(
                 run_id=current_run_id,
                 qualified=qualified,
                 target_count=target_count,
-                exit_reason=f"exception:{type(exc).__name__}",
+                exit_reason=reason,
                 tb=tb_str,
             )
             raise
+        finally:
+            stop_hb.set()
+            hb_thread.join(timeout=2.0)
+            if threading.current_thread() is threading.main_thread():
+                signal.signal(signal.SIGINT, prev_sigint)
+                signal.signal(signal.SIGTERM, prev_sigterm)
 
 
 if __name__ == "__main__":
