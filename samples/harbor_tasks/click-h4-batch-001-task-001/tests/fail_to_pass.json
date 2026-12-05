@@ -1,0 +1,8 @@
+[
+  "tests/test_generated.py::test_read_config_preserves_method_signature",
+  "tests/test_generated.py::test_read_config_uses_config_file_value_when_env_missing",
+  "tests/test_generated.py::test_read_config_uses_environment_variable_when_present",
+  "tests/test_generated.py::test_read_config_nonexistent_file_leaves_aliases_unchanged",
+  "tests/test_generated.py::test_env_var_name_uses_uppercase_and_click_prefix",
+  "tests/test_generated.py::test_read_config_does_not_raise_when_env_missing"
+]

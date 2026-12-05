@@ -293,6 +293,15 @@ SWYRITH aims to reduce manual benchmark preparation and false confidence in gene
 - [Release evidence](docs/EVIDENCE.md)
 - [Machine-readable run summaries](docs/evidence-summary.json)
 
+## Track 1 Harbor 0.25.x Submission (`pallets/click`)
+
+Five Type B tasks targeting `pallets/click` (`c06d2d0a6aee6bcc50bd8257be2a4a592f4e75d0`) are packaged in `artifacts/harbor_tasks/` with verified Harbor `nop=0.0` (`err=0`) and `oracle=1.0` (`err=0`) evidence:
+- `click-h3-qualify-002-task-001`
+- `click-h4-batch-001-task-001`
+- `click-h4-batch-004-task-001`
+- `click-h4-1796504874-62cf-task-001`
+- `click-h4-1796504874-62cf-task-002`
+
 ---
 
 **SWYRITH by SWYRA.** Generate tasks, challenge their tests, and preserve the evidence.

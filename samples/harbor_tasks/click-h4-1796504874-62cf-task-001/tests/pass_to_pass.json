@@ -1,0 +1,5 @@
+[
+  "tests/test_generated.py::test_pass_context_without_context_storage_uses_current_context",
+  "tests/test_generated.py::test_pass_obj_behavior_remains_unchanged",
+  "tests/test_generated.py::test_pass_context_default_behaves_like_original_outside_context"
+]

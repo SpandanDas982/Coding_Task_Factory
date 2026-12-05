@@ -1,0 +1,12 @@
+[
+  "tests/test_generated.py::test_storage_none_silent_true_returns_none",
+  "tests/test_generated.py::test_storage_none_silent_false_raises_runtime_error",
+  "tests/test_generated.py::test_storage_returning_context_returns_that_context",
+  "tests/test_generated.py::test_storage_can_be_passed_as_second_positional_argument",
+  "tests/test_generated.py::test_storage_takes_precedence_over_thread_local_context_when_returning_none",
+  "tests/test_generated.py::test_storage_takes_precedence_over_thread_local_context_when_returning_context",
+  "tests/test_generated.py::test_without_storage_uses_thread_local_stack",
+  "tests/test_generated.py::test_without_storage_silent_true_returns_none_when_no_context",
+  "tests/test_generated.py::test_without_storage_silent_false_raises_when_no_context",
+  "tests/test_generated.py::test_existing_push_and_pop_context_helpers_still_work"
+]

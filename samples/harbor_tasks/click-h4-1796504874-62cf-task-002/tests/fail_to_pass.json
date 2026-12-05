@@ -1,0 +1,8 @@
+[
+  "tests/test_generated.py::test_pass_obj_storage_key_parameter_is_optional_str_default_obj",
+  "tests/test_generated.py::test_pass_obj_uses_custom_storage_key_attribute",
+  "tests/test_generated.py::test_pass_obj_custom_storage_key_passes_arguments_and_kwargs",
+  "tests/test_generated.py::test_pass_obj_custom_storage_key_accepts_valid_callable_signature",
+  "tests/test_generated.py::test_pass_obj_storage_key_obj_matches_default_behavior",
+  "tests/test_generated.py::test_pass_obj_storage_key_empty_string_retrieves_empty_attribute"
+]

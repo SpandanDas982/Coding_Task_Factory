@@ -1,0 +1,8 @@
+{
+  "run_id": "click-h3-qualify-002",
+  "task_id": "task-001",
+  "nop_reward": 0.0,
+  "nop_exceptions": 0,
+  "oracle_reward": 1.0,
+  "oracle_exceptions": 0
+}

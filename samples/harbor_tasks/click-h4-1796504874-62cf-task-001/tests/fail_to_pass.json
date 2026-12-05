@@ -1,0 +1,7 @@
+[
+  "tests/test_generated.py::test_pass_context_signature_includes_context_storage_parameter",
+  "tests/test_generated.py::test_pass_context_accepts_custom_context_storage_callable",
+  "tests/test_generated.py::test_pass_context_uses_custom_context_storage_when_invoked",
+  "tests/test_generated.py::test_context_storage_returning_none_raises_type_error_when_invoked",
+  "tests/test_generated.py::test_context_storage_returning_valid_context_object_is_accepted"
+]

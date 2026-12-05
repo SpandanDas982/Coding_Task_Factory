@@ -127,8 +127,8 @@ def verify_raw_harbor_evidence(out_dir: Path, expected_agent: str) -> tuple[bool
             feat_passed = int(verdict.get("feature_passed", 0) or 0)
             if feat_total <= 0:
                 return False, "verdict_zero_feature_tests"
-            if expected_agent == "nop" and feat_passed >= feat_total:
-                return False, f"nop_no_feature_failures({feat_passed}/{feat_total})"
+            if expected_agent == "nop" and feat_passed > 0:
+                return False, f"nop_partial_or_full_pass({feat_passed}/{feat_total})"
             if expected_agent == "oracle" and feat_passed < feat_total:
                 return False, f"oracle_incomplete({feat_passed}/{feat_total})"
             return True, f"verdict_verified({feat_passed}/{feat_total})"
@@ -238,8 +238,7 @@ def list_verified_harbor_tasks(harbor_dir: Path) -> list[str]:
         try:
             ev = json.loads(ev_path.read_text(encoding="utf-8"))
             if (
-                isinstance(ev.get("nop_reward"), (int, float))
-                and 0.0 <= float(ev["nop_reward"]) < 1.0
+                ev.get("nop_reward") == 0.0
                 and ev.get("nop_exceptions") == 0
                 and ev.get("oracle_reward") == 1.0
                 and ev.get("oracle_exceptions") == 0
@@ -340,8 +339,7 @@ def _export_and_verify_bundle(
         f"oracle={ora_r} (err={ora_err}, raw={ora_raw_reason})",
     )
     if (
-        nop_r is not None
-        and 0.0 <= nop_r < 1.0
+        nop_r == 0.0
         and nop_err == 0
         and nop_raw_ok
         and ora_r == 1.0
