@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Any, Callable, Literal
 
 from factory.b0.config import BudgetConfig, FactoryConfig, ModelConfig
 from factory.b0.contracts import LLMClient, SandboxRunner
-from factory.b0.errors import PathValidationError
+from factory.b0.errors import FactoryError, PathValidationError
 from factory.b0.workspace import validate_relative_path
 from factory.b0.schemas import (
     ArenaResult,
@@ -258,12 +259,26 @@ class _IngestorAdapter:
             test_cmd=self._test_cmd,
             runtime_provider=self._provider,
         )
-        if spec.baseline_ok:
-            try:
-                cache_dir.mkdir(parents=True, exist_ok=True)
-                cache_path.write_text(spec.model_dump_json(indent=2), encoding="utf-8")
-            except Exception:
-                pass
+        lp = Path(spec.local_path) if spec.local_path else None
+        if lp is not None and lp.is_dir():
+            has_py = any(
+                True
+                for p in lp.rglob("*.py")
+                if ".git" not in p.parts and ".venv" not in p.parts
+            )
+            if not has_py:
+                raise FactoryError(
+                    f"Unsupported repository language for {url}@{sha}: no Python (.py) files found."
+                )
+        if not spec.baseline_ok:
+            raise FactoryError(
+                f"Repository baseline test suite failed for {url}@{sha} under test_cmd={self._test_cmd!r}."
+            )
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(spec.model_dump_json(indent=2), encoding="utf-8")
+        except Exception:
+            pass
         return spec
 
 
@@ -361,7 +376,14 @@ class _ProposerAdapter:
         self._artifacts_dir = artifacts_dir
         self._run_inputs = run_inputs
 
-    def propose(self, repo_spec: RepoSpec, candidates: list[Candidate], count: int) -> list[TaskIdea]:
+    def propose(
+        self,
+        repo_spec: RepoSpec,
+        candidates: list[Candidate],
+        count: int,
+        rejected_targets: set[str] | None = None,
+    ) -> list[TaskIdea]:
+        combined_rejected: set[str] = set(rejected_targets or set())
         if self._run_inputs is not None:
             existing_titles = list(self._run_inputs.existing_titles)
         else:
@@ -373,9 +395,21 @@ class _ProposerAdapter:
                         t = data.get("idea", {}).get("title")
                         if t and t not in existing_titles:
                             existing_titles.append(t)
+                        gates = data.get("gate_results") or []
+                        if data.get("error") is not None or any(
+                            g.get("verdict") in ("fail", "error") for g in gates if isinstance(g, dict)
+                        ):
+                            for tf in data.get("idea", {}).get("target_files") or []:
+                                combined_rejected.add(tf)
                     except Exception:
                         pass
-        return self._proposer.propose(candidates, self._task_type, count, existing_titles=existing_titles)
+        return self._proposer.propose(
+            candidates,
+            self._task_type,
+            count,
+            existing_titles=existing_titles,
+            rejected_targets=combined_rejected,
+        )
 
 
 class _WriterAdapter:
@@ -533,22 +567,30 @@ class _TestGenAdapter:
     def __init__(self, test_gen: TestGenerator) -> None:
         self._test_gen = test_gen
 
-    def generate(self, idea: TaskIdea, spec: TaskSpec, snapshot: Snapshot) -> TestSuite:
+    def generate(
+        self,
+        idea: TaskIdea,
+        spec: TaskSpec,
+        snapshot: Snapshot,
+        feedback: str | None = None,
+    ) -> TestSuite:
+        base_feedback = (
+            "TestSuite.files MUST only contain pytest test files under 'tests/' "
+            "(for example 'tests/test_generated.py'). Never include source files under 'src/'. "
+            "Every test file MUST be valid standalone Python with all required imports "
+            "(e.g., `import pytest` and importing the target symbol from the package under `src`). "
+            "Never test or call __new__ directly. Test only public methods and standard instantiation. "
+            "Do not import non-existent constants or symbols not present in the package. "
+            "Test ONLY the public behaviors defined in the spec requirements. "
+            "Do NOT use @pytest.mark.parametrize; write explicit individual test functions so each test has an exact 1:1 test_id. "
+            "Use `pytest.approx` for float comparisons."
+        )
+        combined = f"{base_feedback}\nRetry diagnostic: {feedback}" if feedback else base_feedback
         suite = self._test_gen.generate(
             idea,
             spec,
             snapshot,
-            feedback=(
-                "TestSuite.files MUST only contain pytest test files under 'tests/' "
-                "(for example 'tests/test_generated.py'). Never include source files under 'src/'. "
-                "Every test file MUST be valid standalone Python with all required imports "
-                "(e.g., `import pytest` and importing the target symbol from the package under `src`). "
-                "Never test or call __new__ directly. Test only public methods and standard instantiation. "
-                "Do not import non-existent constants or symbols not present in the package. "
-                "Test ONLY the public behaviors defined in the spec requirements. "
-                "Do NOT use @pytest.mark.parametrize; write explicit individual test functions so each test has an exact 1:1 test_id. "
-                "Use `pytest.approx` for float comparisons."
-            ),
+            feedback=combined,
         )
         return self._normalize_test_ids(suite)
 

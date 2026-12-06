@@ -430,6 +430,7 @@ class Orchestrator:
         history: list[dict[str, Any]] = []
         solver_feedback: str | None = None
         test_feedback: str | None = None
+        rejected_targets: set[str] = set()
         infra_retried = False
         retry_time_s = 0.0
 
@@ -611,7 +612,16 @@ class Orchestrator:
                     )
 
                 if target == "candidate":
-                    next_ideas = self._proposer.propose(repo_spec, candidates, 3)
+                    rejected_targets.update(current_idea.target_files)
+                    prop_sig = inspect.signature(self._proposer.propose)
+                    if "rejected_targets" in prop_sig.parameters or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD for p in prop_sig.parameters.values()
+                    ):
+                        next_ideas = self._proposer.propose(
+                            repo_spec, candidates, 3, rejected_targets=rejected_targets
+                        )
+                    else:
+                        next_ideas = self._proposer.propose(repo_spec, candidates, 3)
                     fresh = [i for i in next_ideas if i.title not in seen_titles]
                     if not fresh:
                         return (
