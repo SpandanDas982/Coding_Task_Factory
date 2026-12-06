@@ -25,6 +25,23 @@ import {
 } from 'lucide-react';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 
+function isHarborTaskQualified(ht: Record<string, unknown>): boolean {
+  return (
+    ht.nop_reward === 0 &&
+    ht.oracle_reward === 1 &&
+    ht.nop_exceptions === 0 &&
+    ht.oracle_exceptions === 0 &&
+    ht.nop_regression_failed === 0 &&
+    ht.oracle_regression_failed === 0 &&
+    typeof ht.nop_feature_total === 'number' &&
+    ht.nop_feature_total > 0 &&
+    ht.nop_feature_passed === 0 &&
+    typeof ht.oracle_feature_total === 'number' &&
+    ht.oracle_feature_total > 0 &&
+    ht.oracle_feature_passed === ht.oracle_feature_total
+  );
+}
+
 interface RunItem {
   id: string;
   data: RunResponse | null;
@@ -529,92 +546,167 @@ export function RunsPage() {
         </Card>
 
         {/* Consolidated Harbor 0.25.x Qualification Results */}
-        <Card className="bg-card border border-border/40 rounded-md overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border/30">
-            <div className="flex flex-col gap-0.5">
-              <h2 className="font-heading text-sm font-semibold text-foreground">
-                Harbor 0.25.x Qualification Results
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Dynamically loaded from validated Harbor packages and raw NOP/Oracle verifier verdicts.
-              </p>
-            </div>
-            <Badge variant="outline" className="font-mono text-[11px] border-border/60">
-              {harborTasks.length} qualified
-            </Badge>
-          </div>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-border/30 hover:bg-transparent">
-                  <TableHead className="text-xs font-medium text-muted-foreground">Package</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground">Feature</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground">NOP</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground">Oracle</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground">Regression</TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground text-right">Details</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {harborTasks.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="h-20 text-center text-xs text-muted-foreground">
-                      No validated Harbor packages found in store.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  harborTasks.map((ht) => {
-                    const pkg = String(ht.package ?? '');
-                    const title = String(ht.title ?? pkg);
-                    const rid = String(ht.run_id ?? '');
-                    const tid = String(ht.task_id ?? '');
-                    const nopR = String(ht.nop_reward ?? '—');
-                    const oraR = String(ht.oracle_reward ?? '—');
-                    const nopFeat =
-                      ht.nop_feature_total !== undefined
-                        ? `${ht.nop_feature_passed}/${ht.nop_feature_total}`
-                        : '';
-                    const oraFeat =
-                      ht.oracle_feature_total !== undefined
-                        ? `${ht.oracle_feature_passed}/${ht.oracle_feature_total}`
-                        : '';
-                    const regFail =
-                      Number(ht.nop_regression_failed ?? 0) + Number(ht.oracle_regression_failed ?? 0);
-                    return (
-                      <TableRow key={pkg} className="border-border/20 hover:bg-muted/30">
-                        <TableCell className="font-mono text-xs text-foreground">{pkg}</TableCell>
-                        <TableCell className="text-xs text-muted-foreground max-w-xs truncate" title={title}>
-                          {title}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs text-foreground">
-                          {nopR} {nopFeat ? `(${nopFeat})` : ''} · err={String(ht.nop_exceptions ?? 0)}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs text-success">
-                          {oraR} {oraFeat ? `(${oraFeat})` : ''} · err={String(ht.oracle_exceptions ?? 0)}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground">
-                          {regFail === 0 ? '0 failures' : `${regFail} failures`}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {rid && tid ? (
-                            <Link
-                              href={`/dashboard/runs/${encodeURIComponent(rid)}/tasks/${encodeURIComponent(tid)}`}
-                              className="inline-flex items-center gap-1 text-xs text-secondary hover:underline font-medium"
-                            >
-                              Task <ChevronRight className="size-3" />
-                            </Link>
-                          ) : (
-                            '—'
-                          )}
-                        </TableCell>
+        {(() => {
+          const qualifiedHarborCount = harborTasks.filter(isHarborTaskQualified).length;
+          const completedTrials = harborTasks.reduce((acc, ht) => {
+            const nopDone = typeof ht.nop_reward === 'number' && typeof ht.nop_exceptions === 'number' ? 1 : 0;
+            const oraDone = typeof ht.oracle_reward === 'number' && typeof ht.oracle_exceptions === 'number' ? 1 : 0;
+            return acc + nopDone + oraDone;
+          }, 0);
+          const totalExceptions = harborTasks.reduce((acc, ht) => {
+            const ne = typeof ht.nop_exceptions === 'number' ? ht.nop_exceptions : 0;
+            const oe = typeof ht.oracle_exceptions === 'number' ? ht.oracle_exceptions : 0;
+            return acc + ne + oe;
+          }, 0);
+
+          return (
+            <div className="flex flex-col gap-4">
+              <section aria-label="Harbor qualification metrics" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Card className="bg-card border border-border/40 p-5 rounded-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      Task Packages
+                    </span>
+                    <Layers className="size-4 text-secondary" />
+                  </div>
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
+                      {harborTasks.length}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {qualifiedHarborCount} verified
+                    </span>
+                  </div>
+                </Card>
+
+                <Card className="bg-card border border-border/40 p-5 rounded-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      Completed Trials
+                    </span>
+                    <CheckCircle2 className="size-4 text-success" />
+                  </div>
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
+                      {completedTrials}
+                    </span>
+                    <span className="text-xs text-muted-foreground">NOP + Oracle runs</span>
+                  </div>
+                </Card>
+
+                <Card className="bg-card border border-border/40 p-5 rounded-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      Execution Exceptions
+                    </span>
+                    <AlertTriangle className="size-4 text-muted-foreground" />
+                  </div>
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
+                      {totalExceptions}
+                    </span>
+                    <span className="text-xs text-muted-foreground">across recorded trials</span>
+                  </div>
+                </Card>
+              </section>
+
+              <Card className="bg-card border border-border/40 rounded-md overflow-hidden">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-border/30">
+                  <div className="flex flex-col gap-0.5">
+                    <h2 className="font-heading text-sm font-semibold text-foreground">
+                      Harbor 0.25.x Qualification Results
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      Dynamically loaded from validated Harbor packages and raw NOP/Oracle verifier verdicts.
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="font-mono text-[11px] border-border/60">
+                    {qualifiedHarborCount} qualified
+                  </Badge>
+                </div>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-border/30 hover:bg-transparent">
+                        <TableHead className="px-5 py-3 text-xs font-medium text-muted-foreground">Package</TableHead>
+                        <TableHead className="px-5 py-3 text-xs font-medium text-muted-foreground">Feature</TableHead>
+                        <TableHead className="px-5 py-3 text-xs font-medium text-muted-foreground">NOP</TableHead>
+                        <TableHead className="px-5 py-3 text-xs font-medium text-muted-foreground">Oracle</TableHead>
+                        <TableHead className="px-5 py-3 text-xs font-medium text-muted-foreground">Regression</TableHead>
+                        <TableHead className="px-5 py-3 text-xs font-medium text-muted-foreground text-right">Details</TableHead>
                       </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </Card>
+                    </TableHeader>
+                    <TableBody>
+                      {harborTasks.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={6} className="px-5 py-6 text-center text-xs text-muted-foreground">
+                            No validated Harbor packages found in store.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        harborTasks.map((ht) => {
+                          const pkg = String(ht.package ?? '');
+                          const title = String(ht.title ?? pkg);
+                          const rid = String(ht.run_id ?? '');
+                          const tid = String(ht.task_id ?? '');
+                          const nopR = typeof ht.nop_reward === 'number' ? String(ht.nop_reward) : '—';
+                          const oraR = typeof ht.oracle_reward === 'number' ? String(ht.oracle_reward) : '—';
+                          const nopErr = typeof ht.nop_exceptions === 'number' ? String(ht.nop_exceptions) : '—';
+                          const oraErr = typeof ht.oracle_exceptions === 'number' ? String(ht.oracle_exceptions) : '—';
+                          const nopFeat =
+                            typeof ht.nop_feature_passed === 'number' && typeof ht.nop_feature_total === 'number'
+                              ? `${ht.nop_feature_passed}/${ht.nop_feature_total}`
+                              : '—';
+                          const oraFeat =
+                            typeof ht.oracle_feature_passed === 'number' && typeof ht.oracle_feature_total === 'number'
+                              ? `${ht.oracle_feature_passed}/${ht.oracle_feature_total}`
+                              : '—';
+                          const hasReg =
+                            typeof ht.nop_regression_failed === 'number' &&
+                            typeof ht.oracle_regression_failed === 'number';
+                          const regFail = hasReg
+                            ? Number(ht.nop_regression_failed) + Number(ht.oracle_regression_failed)
+                            : null;
+                          return (
+                            <TableRow key={pkg} className="border-border/20 hover:bg-muted/30">
+                              <TableCell className="px-5 py-3.5 font-mono text-xs text-foreground whitespace-nowrap">
+                                {pkg}
+                              </TableCell>
+                              <TableCell className="px-5 py-3.5 text-xs text-muted-foreground min-w-[240px] whitespace-normal leading-snug">
+                                {title}
+                              </TableCell>
+                              <TableCell className="px-5 py-3.5 font-mono text-xs text-foreground whitespace-nowrap tabular-nums">
+                                {nopR} ({nopFeat}) · err={nopErr}
+                              </TableCell>
+                              <TableCell className="px-5 py-3.5 font-mono text-xs text-success whitespace-nowrap tabular-nums">
+                                {oraR} ({oraFeat}) · err={oraErr}
+                              </TableCell>
+                              <TableCell className="px-5 py-3.5 font-mono text-xs text-muted-foreground whitespace-nowrap tabular-nums">
+                                {regFail === null ? '—' : regFail === 0 ? '0 failures' : `${regFail} failures`}
+                              </TableCell>
+                              <TableCell className="px-5 py-3.5 text-right whitespace-nowrap">
+                                {rid && tid ? (
+                                  <Link
+                                    href={`/dashboard/runs/${encodeURIComponent(rid)}/tasks/${encodeURIComponent(tid)}`}
+                                    className="inline-flex items-center gap-1 text-xs text-secondary hover:underline font-medium"
+                                  >
+                                    Task <ChevronRight className="size-3" />
+                                  </Link>
+                                ) : (
+                                  '—'
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </Card>
+            </div>
+          );
+        })()}
       </div>
     </DashboardLayout>
   );

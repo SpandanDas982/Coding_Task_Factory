@@ -456,9 +456,9 @@ export function TaskDetailPage({ runId, taskId }: { runId: string; taskId: strin
 
         {/* Recorded Arena, Model Evaluation, and Harbor Evidence Panels */}
         {task && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
             {/* Arena Adversarial Outcomes */}
-            <Card className="bg-card border border-border/40 rounded-md p-5 flex flex-col gap-3">
+            <Card className="h-full bg-card border border-border/40 rounded-md p-5 flex flex-col gap-4">
               <div className="flex items-center justify-between border-b border-border/20 pb-2.5">
                 <h3 className="font-heading text-sm font-semibold text-foreground">
                   Arena Adversarial Outcomes
@@ -540,7 +540,7 @@ export function TaskDetailPage({ runId, taskId }: { runId: string; taskId: strin
             </Card>
 
             {/* WEAK / STRONG Model Evaluations */}
-            <Card className="bg-card border border-border/40 rounded-md p-5 flex flex-col gap-3">
+            <Card className="h-full bg-card border border-border/40 rounded-md p-5 flex flex-col gap-4">
               <div className="flex items-center justify-between border-b border-border/20 pb-2.5">
                 <h3 className="font-heading text-sm font-semibold text-foreground">
                   WEAK / STRONG Evaluations
@@ -594,7 +594,7 @@ export function TaskDetailPage({ runId, taskId }: { runId: string; taskId: strin
             </Card>
 
             {/* Harbor 0.25.x Qualification Evidence */}
-            <Card className="bg-card border border-border/40 rounded-md p-5 flex flex-col gap-3">
+            <Card className="h-full bg-card border border-border/40 rounded-md p-5 flex flex-col gap-4">
               <div className="flex items-center justify-between border-b border-border/20 pb-2.5">
                 <h3 className="font-heading text-sm font-semibold text-foreground">
                   Harbor Qualification Evidence
