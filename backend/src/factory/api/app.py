@@ -248,12 +248,32 @@ def create_app(store: FileStore | None = None) -> FastAPI:
         harbor_ev: dict[str, Any] | None = None
         store_root = getattr(active_store, "root", None)
         if store_root is not None:
-            ev_path = Path(store_root).parent / "harbor_tasks" / f"{run_id}-{task_id}" / "harbor_evidence.json"
+            base_parent = Path(store_root).parent
+            pkg_key = f"{run_id}-{task_id}"
+            ev_path = base_parent / "harbor_tasks" / pkg_key / "harbor_evidence.json"
             if ev_path.is_file() and not ev_path.is_symlink():
                 try:
                     harbor_ev = json.loads(ev_path.read_text(encoding="utf-8"))
                 except Exception:
                     harbor_ev = None
+            raw_dir = base_parent / "evidence" / "harbor" / pkg_key
+            if raw_dir.is_dir():
+                merged = dict(harbor_ev or {})
+                for mode in ("nop", "oracle"):
+                    vp = raw_dir / mode / "verdict.json"
+                    if vp.is_file() and not vp.is_symlink():
+                        try:
+                            vd = json.loads(vp.read_text(encoding="utf-8"))
+                            merged[f"{mode}_feature_passed"] = vd.get("feature_passed")
+                            merged[f"{mode}_feature_total"] = vd.get("feature_total")
+                            merged[f"{mode}_regression_failed"] = vd.get("regression_failed")
+                            merged[f"{mode}_infra_error"] = vd.get("infra_error")
+                            if f"{mode}_reward" not in merged and "reward" in vd:
+                                merged[f"{mode}_reward"] = vd["reward"]
+                        except Exception:
+                            pass
+                if merged:
+                    harbor_ev = merged
 
         return TaskResponse(
             task=task_detail,

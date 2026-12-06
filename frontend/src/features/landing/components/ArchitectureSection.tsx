@@ -4,7 +4,7 @@ const STAGES = [
   {
     id: 'commit',
     title: 'Repository & Pinned Commit',
-    purpose: 'Pin an exact repository revision (e.g. tinydb @ 811910c) so every artifact traces to immutable source.',
+    purpose: 'Pin an exact repository revision (e.g. click @ c06d2d0) so every artifact traces to immutable source.',
   },
   {
     id: 'ingest',
@@ -42,9 +42,9 @@ const STAGES = [
     purpose: 'Evaluate independent models against the validated task and hidden tests without leaking reference code.',
   },
   {
-    id: 'replay',
-    title: 'Artifacts & Replay',
-    purpose: 'Persist run artifacts and replay recorded model responses with 0.0s provider time and exact SHA-256 parity.',
+    id: 'harbor',
+    title: 'Harbor 0.25.x Export & Qualification',
+    purpose: 'Export self-contained Harbor packages and verify NOP=0.0 and Oracle=1.0 against regression and feature suites.',
   },
 ];
 

@@ -593,17 +593,33 @@ export function TaskDetailPage({ runId, taskId }: { runId: string; taskId: strin
               </div>
               {data?.harbor_evidence ? (
                 <div className="flex flex-col gap-2.5 text-xs font-mono">
-                  <div className="flex items-center justify-between p-2 rounded border border-border/40 bg-muted/20">
-                    <span className="text-muted-foreground">NOP Reward</span>
-                    <span className="text-foreground">
-                      {String(data.harbor_evidence.nop_reward)} (err={String(data.harbor_evidence.nop_exceptions)})
-                    </span>
+                  <div className="flex flex-col gap-1 p-2.5 rounded border border-border/40 bg-muted/20">
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">NOP Reward</span>
+                      <span className="text-foreground">
+                        {String(data.harbor_evidence.nop_reward)} (err={String(data.harbor_evidence.nop_exceptions ?? 0)})
+                      </span>
+                    </div>
+                    {data.harbor_evidence.nop_feature_total !== undefined && (
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span>Feature tests: {String(data.harbor_evidence.nop_feature_passed)}/{String(data.harbor_evidence.nop_feature_total)}</span>
+                        <span>Reg failures: {String(data.harbor_evidence.nop_regression_failed ?? 0)}</span>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center justify-between p-2 rounded border border-border/40 bg-muted/20">
-                    <span className="text-muted-foreground">Oracle Reward</span>
-                    <span className="text-success">
-                      {String(data.harbor_evidence.oracle_reward)} (err={String(data.harbor_evidence.oracle_exceptions)})
-                    </span>
+                  <div className="flex flex-col gap-1 p-2.5 rounded border border-border/40 bg-muted/20">
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">Oracle Reward</span>
+                      <span className="text-success">
+                        {String(data.harbor_evidence.oracle_reward)} (err={String(data.harbor_evidence.oracle_exceptions ?? 0)})
+                      </span>
+                    </div>
+                    {data.harbor_evidence.oracle_feature_total !== undefined && (
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span>Feature tests: {String(data.harbor_evidence.oracle_feature_passed)}/{String(data.harbor_evidence.oracle_feature_total)}</span>
+                        <span>Reg failures: {String(data.harbor_evidence.oracle_regression_failed ?? 0)}</span>
+                      </div>
+                    )}
                   </div>
                   {Boolean(data.harbor_evidence.nop_raw_check) && (
                     <div className="text-[11px] text-muted-foreground">
