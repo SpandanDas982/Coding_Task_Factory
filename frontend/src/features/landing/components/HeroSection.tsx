@@ -1,24 +1,36 @@
 import * as React from 'react';
-import { ArrowRight, GitCommit, Shield, CheckCircle2, XCircle, Box, Cpu } from 'lucide-react';
+import { ArrowRight, GitCommit, Shield, CheckCircle2, XCircle, Box, Cpu, Award } from 'lucide-react';
+import {
+  createInitialPipelineState,
+  getGateStatus,
+  getNodeStatus,
+  nextPipelineState,
+  selectPipelineStage,
+  type StageId,
+} from './heroPipelineMachine';
 
 interface HeroSectionProps {
   onOpenDashboard: () => void;
 }
 
-const PIPELINE_NODES = [
+const PIPELINE_NODES: Array<{ id: StageId; label: string; meta: string; icon: typeof GitCommit }> = [
   { id: 'repo', label: 'Repository', meta: 'click @ c06d2d0', icon: GitCommit },
   { id: 'factory', label: 'Task Factory', meta: 'Type B Feature', icon: Cpu },
   { id: 'sandbox', label: 'Sandbox', meta: 'Isolated execution', icon: Box },
-  { id: 'gates', label: 'Validation Gates', meta: 'G1–G7 + Harbor', icon: Shield },
+  { id: 'gates', label: 'Validation Gates', meta: 'G1–G7 sequential', icon: Shield },
   { id: 'passport', label: 'Task Passport', meta: 'SHA-256 sealed', icon: CheckCircle2 },
+  { id: 'harbor', label: 'Harbor Qualification', meta: 'NOP=0.0 · Oracle=1.0', icon: Award },
 ];
 
 const GATES = ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7'];
 
 export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
-  const [activeStep, setActiveStep] = React.useState(0);
-  const [activeGate, setActiveGate] = React.useState(0);
-  const [outcome, setOutcome] = React.useState<'accepted' | 'rejected'>('accepted');
+  const [pipeline, setPipeline] = React.useState(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return createInitialPipelineState('accepted', reduced);
+  });
   const [tilt, setTilt] = React.useState({ x: 0, y: 0 });
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [inView, setInView] = React.useState(true);
@@ -42,15 +54,8 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
     if (reduced) return;
 
     const timer = window.setInterval(() => {
-      setActiveStep((prev) => {
-        const next = (prev + 1) % PIPELINE_NODES.length;
-        if (next === 0) {
-          setOutcome((o) => (o === 'accepted' ? 'rejected' : 'accepted'));
-        }
-        return next;
-      });
-      setActiveGate((prev) => (prev + 1) % GATES.length);
-    }, 1400);
+      setPipeline((prev) => nextPipelineState(prev));
+    }, 1050);
 
     return () => window.clearInterval(timer);
   }, [inView]);
@@ -135,33 +140,40 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
               </span>
             </div>
 
-            {/* 5-stage isometric flow */}
-            <div className="space-y-2.5">
-              {PIPELINE_NODES.map((node, idx) => {
+            {/* 6-stage sequential flow */}
+            <div className="space-y-2">
+              {PIPELINE_NODES.map((node) => {
                 const Icon = node.icon;
-                const isActive = idx === activeStep;
-                const isPassed = idx < activeStep;
+                const status = getNodeStatus(pipeline, node.id);
+                const isActive = status === 'running';
+                const isPassed = status === 'verified';
+                const isFailed = status === 'failed';
+                const isSkipped = status === 'skipped';
                 return (
                   <button
                     key={node.id}
                     type="button"
-                    onClick={() => setActiveStep(idx)}
-                    className={`w-full text-left flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition-all cursor-pointer ${
-                      isActive
-                        ? 'border-violet-400/50 bg-violet-500/10'
-                        : isPassed
-                          ? 'border-emerald-500/25 bg-emerald-500/5'
-                          : 'border-white/8 bg-[#12141d]/70 hover:border-white/15'
+                    onClick={() => setPipeline((prev) => selectPipelineStage(prev, node.id))}
+                    className={`w-full text-left flex items-center justify-between rounded-xl border px-3.5 py-2 transition-all cursor-pointer ${
+                      isFailed
+                        ? 'border-rose-500/50 bg-rose-500/10'
+                        : isActive
+                          ? 'border-violet-400/50 bg-violet-500/10'
+                          : isPassed
+                            ? 'border-emerald-500/25 bg-emerald-500/5'
+                            : 'border-white/8 bg-[#12141d]/70 hover:border-white/15'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <span
                         className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
-                          isActive
-                            ? 'border-violet-400/40 bg-violet-500/20 text-violet-300'
-                            : isPassed
-                              ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                              : 'border-white/10 bg-[#090a0f] text-[#8a8f9e]'
+                          isFailed
+                            ? 'border-rose-500/40 bg-rose-500/20 text-rose-300'
+                            : isActive
+                              ? 'border-violet-400/40 bg-violet-500/20 text-violet-300'
+                              : isPassed
+                                ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                                : 'border-white/10 bg-[#090a0f] text-[#8a8f9e]'
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -177,10 +189,14 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
                     </div>
 
                     <span className="font-mono text-[10px] tabular-nums">
-                      {isActive ? (
+                      {isFailed ? (
+                        <span className="text-rose-400">FAILED</span>
+                      ) : isActive ? (
                         <span className="text-violet-300">RUNNING</span>
                       ) : isPassed ? (
                         <span className="text-emerald-400">VERIFIED</span>
+                      ) : isSkipped ? (
+                        <span className="text-[#64697a]">SKIPPED</span>
                       ) : (
                         <span className="text-[#64697a]">QUEUED</span>
                       )}
@@ -203,17 +219,18 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
 
               <div className="grid grid-cols-7 gap-1.5">
                 {GATES.map((gate, i) => {
-                  const isCurrent = i === activeGate;
-                  const isRejectedG1 = outcome === 'rejected' && gate === 'G1';
+                  const gStatus = getGateStatus(pipeline, i);
                   return (
                     <div
                       key={gate}
                       className={`rounded-md border py-1.5 text-center font-mono text-[11px] transition-colors ${
-                        isRejectedG1
+                        gStatus === 'failed'
                           ? 'border-rose-500/50 bg-rose-500/15 text-rose-300'
-                          : isCurrent
-                            ? 'border-violet-400/50 bg-violet-500/15 text-violet-200'
-                            : 'border-white/8 bg-[#12141d] text-[#a1a6b5]'
+                          : gStatus === 'passed'
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                            : gStatus === 'running'
+                              ? 'border-violet-400/50 bg-violet-500/15 text-violet-200'
+                              : 'border-white/8 bg-[#12141d] text-[#a1a6b5]'
                       }`}
                     >
                       {gate}
@@ -226,7 +243,8 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div
                   className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
-                    outcome === 'accepted'
+                    pipeline.scenario === 'accepted' &&
+                    (pipeline.phase === 'passport' || pipeline.phase === 'harbor' || pipeline.phase === 'terminal_hold')
                       ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
                       : 'border-white/8 bg-[#12141d]/50 text-[#64697a]'
                   }`}
@@ -236,7 +254,7 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
                 </div>
                 <div
                   className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
-                    outcome === 'rejected'
+                    pipeline.scenario === 'rejected' && pipeline.phase === 'terminal_hold'
                       ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
                       : 'border-white/8 bg-[#12141d]/50 text-[#64697a]'
                   }`}
