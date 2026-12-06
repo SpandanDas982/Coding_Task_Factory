@@ -21,7 +21,7 @@ export function useGitHubAuth() {
   return ctx;
 }
 
-const isLocalDemoMode = () =>
+export const isLocalDemoMode = () =>
   import.meta.env.VITE_DEMO_MODE === '1' &&
   typeof window !== 'undefined' &&
   (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');

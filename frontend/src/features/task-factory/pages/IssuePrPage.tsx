@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
+import { isLocalDemoMode } from '../auth';
 import { ApiClientError, defaultClient } from '../client';
 import type {
   AcceptanceCriterion,
@@ -61,6 +62,7 @@ function renderEvidenceRow(label: string, ev?: TestRunEvidence | null) {
 }
 
 export function IssuePrPage() {
+  const demoMode = isLocalDemoMode();
   const [session, setSession] = React.useState<GitHubSessionInfo | null>(null);
   const [repos, setRepos] = React.useState<AuthorizedRepo[]>([]);
   const [repoStatus, setRepoStatus] = React.useState<RepoPickerStatus>('idle');
@@ -543,7 +545,7 @@ export function IssuePrPage() {
               size="sm"
               variant="outline"
               onClick={() => void handleDeriveCriteria()}
-              disabled={!isEligibleSelected || !requestText.trim() || busyAction !== null}
+              disabled={demoMode || !isEligibleSelected || !requestText.trim() || busyAction !== null}
               className="text-xs"
             >
               {busyAction === 'criteria' ? 'Deriving...' : 'Derive Acceptance Criteria'}
@@ -552,7 +554,7 @@ export function IssuePrPage() {
             <Button
               size="sm"
               onClick={() => void handleRunVerification()}
-              disabled={!isEligibleSelected || criteria.length === 0 || busyAction !== null}
+              disabled={demoMode || !isEligibleSelected || criteria.length === 0 || busyAction !== null}
               className="text-xs gap-1.5"
             >
               <Play className="size-3.5" />
@@ -695,7 +697,7 @@ export function IssuePrPage() {
               <Button
                 size="sm"
                 onClick={() => void handlePublishDraftPr()}
-                disabled={!runState.publish_eligible || busyAction === 'publish' || Boolean(prResult || runState.publish_state.pr_url)}
+                disabled={demoMode || !runState.publish_eligible || busyAction === 'publish' || Boolean(prResult || runState.publish_state.pr_url)}
                 className="text-xs gap-1.5"
               >
                 <GitPullRequest className="size-3.5" />

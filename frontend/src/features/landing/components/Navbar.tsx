@@ -11,7 +11,7 @@ const NAV_LINKS = [
   { label: 'Documentation', href: '#architecture' },
   {
     label: 'GitHub',
-    href: 'https://github.com/SGOD-pro/Coding_Task_Factory',
+    href: 'https://github.com/SpandanDas982/Coding_Task_Factory',
     external: true,
   },
 ];

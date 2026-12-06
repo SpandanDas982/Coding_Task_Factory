@@ -299,7 +299,17 @@ export function TaskDetailPage({ runId, taskId }: { runId: string; taskId: strin
                               {gateName}
                             </span>
                             <span className="text-xs text-muted-foreground leading-relaxed">
-                              {g.detail || 'No detailed evidence recorded.'}
+                              {(() => {
+                                if (g.gate === 'G4' && isPass) {
+                                  const arena = (task?.arena_result ?? null) as { outcomes?: Record<string, string> } | null;
+                                  const vals = arena?.outcomes ? Object.values(arena.outcomes) : [];
+                                  const killed = vals.filter((v) => v === 'killed').length;
+                                  if (vals.length > 0 && killed === 0) {
+                                    return `No qualified wrong alternatives were killed (${vals.length} invalid/unresolved).`;
+                                  }
+                                }
+                                return g.detail || 'No detailed evidence recorded.';
+                              })()}
                             </span>
                             {g.reason_code && (
                               <div className="mt-1">

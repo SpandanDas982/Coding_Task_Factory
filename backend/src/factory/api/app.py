@@ -61,6 +61,36 @@ def _determine_task_outcome(bundle: TaskBundle) -> TaskOutcome:
     return "unknown"
 
 
+def _load_harbor_evidence(base_parent: Path, pkg_key: str) -> dict[str, Any] | None:
+    """Load recorded harbor_evidence.json merged with raw nop/oracle verdict.json."""
+    harbor_ev: dict[str, Any] | None = None
+    ev_path = base_parent / "harbor_tasks" / pkg_key / "harbor_evidence.json"
+    if ev_path.is_file() and not ev_path.is_symlink():
+        try:
+            harbor_ev = json.loads(ev_path.read_text(encoding="utf-8"))
+        except Exception:
+            harbor_ev = None
+    raw_dir = base_parent / "evidence" / "harbor" / pkg_key
+    if raw_dir.is_dir():
+        merged = dict(harbor_ev or {})
+        for mode in ("nop", "oracle"):
+            vp = raw_dir / mode / "verdict.json"
+            if vp.is_file() and not vp.is_symlink():
+                try:
+                    vd = json.loads(vp.read_text(encoding="utf-8"))
+                    merged[f"{mode}_feature_passed"] = vd.get("feature_passed")
+                    merged[f"{mode}_feature_total"] = vd.get("feature_total")
+                    merged[f"{mode}_regression_failed"] = vd.get("regression_failed")
+                    merged[f"{mode}_infra_error"] = vd.get("infra_error")
+                    if f"{mode}_reward" not in merged and "reward" in vd:
+                        merged[f"{mode}_reward"] = vd["reward"]
+                except Exception:
+                    pass
+        if merged:
+            harbor_ev = merged
+    return harbor_ev
+
+
 def create_app(store: FileStore | None = None) -> FastAPI:
     """Create the read-only FastAPI app backed by `FileStore`."""
     for env_candidate in (Path(".env"), Path(__file__).resolve().parents[3] / ".env"):
@@ -93,6 +123,27 @@ def create_app(store: FileStore | None = None) -> FastAPI:
     @app.get("/runs", response_model=RunsResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})
     def list_runs() -> RunsResponse:
         return RunsResponse(runs=active_store.list_runs())
+
+    @app.get("/harbor-tasks")
+    def list_harbor_tasks() -> dict[str, list[dict[str, Any]]]:
+        store_root = getattr(active_store, "root", None)
+        if store_root is None:
+            return {"tasks": []}
+        base_parent = Path(store_root).parent
+        htasks_dir = base_parent / "harbor_tasks"
+        if not htasks_dir.is_dir():
+            return {"tasks": []}
+        items: list[dict[str, Any]] = []
+        for p in sorted(htasks_dir.iterdir()):
+            if not p.is_dir() or p.is_symlink():
+                continue
+            ev = _load_harbor_evidence(base_parent, p.name)
+            if not ev:
+                continue
+            inst = p / "instruction.md"
+            title = inst.read_text(encoding="utf-8").splitlines()[0].lstrip("# ").strip() if inst.is_file() else p.name
+            items.append({"package": p.name, "title": title, **ev})
+        return {"tasks": items}
 
     @app.post(
         "/runs",
@@ -248,32 +299,7 @@ def create_app(store: FileStore | None = None) -> FastAPI:
         harbor_ev: dict[str, Any] | None = None
         store_root = getattr(active_store, "root", None)
         if store_root is not None:
-            base_parent = Path(store_root).parent
-            pkg_key = f"{run_id}-{task_id}"
-            ev_path = base_parent / "harbor_tasks" / pkg_key / "harbor_evidence.json"
-            if ev_path.is_file() and not ev_path.is_symlink():
-                try:
-                    harbor_ev = json.loads(ev_path.read_text(encoding="utf-8"))
-                except Exception:
-                    harbor_ev = None
-            raw_dir = base_parent / "evidence" / "harbor" / pkg_key
-            if raw_dir.is_dir():
-                merged = dict(harbor_ev or {})
-                for mode in ("nop", "oracle"):
-                    vp = raw_dir / mode / "verdict.json"
-                    if vp.is_file() and not vp.is_symlink():
-                        try:
-                            vd = json.loads(vp.read_text(encoding="utf-8"))
-                            merged[f"{mode}_feature_passed"] = vd.get("feature_passed")
-                            merged[f"{mode}_feature_total"] = vd.get("feature_total")
-                            merged[f"{mode}_regression_failed"] = vd.get("regression_failed")
-                            merged[f"{mode}_infra_error"] = vd.get("infra_error")
-                            if f"{mode}_reward" not in merged and "reward" in vd:
-                                merged[f"{mode}_reward"] = vd["reward"]
-                        except Exception:
-                            pass
-                if merged:
-                    harbor_ev = merged
+            harbor_ev = _load_harbor_evidence(Path(store_root).parent, f"{run_id}-{task_id}")
 
         return TaskResponse(
             task=task_detail,

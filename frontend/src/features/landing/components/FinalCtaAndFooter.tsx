@@ -47,7 +47,7 @@ export function FinalCtaAndFooter({ onOpenDashboard }: FinalCtaAndFooterProps) {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
             <a
-              href="https://github.com/SGOD-pro/Coding_Task_Factory"
+              href="https://github.com/SpandanDas982/Coding_Task_Factory"
               target="_blank"
               rel="noreferrer noopener"
               className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground hover:bg-muted/60 transition-colors"
@@ -81,7 +81,7 @@ export function FinalCtaAndFooter({ onOpenDashboard }: FinalCtaAndFooterProps) {
               Documentation
             </a>
             <a
-              href="https://github.com/SGOD-pro/Coding_Task_Factory"
+              href="https://github.com/SpandanDas982/Coding_Task_Factory"
               target="_blank"
               rel="noreferrer noopener"
               className="hover:text-foreground transition-colors"
@@ -89,7 +89,7 @@ export function FinalCtaAndFooter({ onOpenDashboard }: FinalCtaAndFooterProps) {
               GitHub
             </a>
             <a
-              href="https://github.com/SGOD-pro/Coding_Task_Factory/blob/main/docs/EVIDENCE.md"
+              href="https://github.com/SpandanDas982/Coding_Task_Factory/blob/main/docs/EVIDENCE.md"
               target="_blank"
               rel="noreferrer noopener"
               className="hover:text-foreground transition-colors"

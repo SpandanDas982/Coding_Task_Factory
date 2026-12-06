@@ -115,6 +115,16 @@ export class TaskFactoryClient {
     return request<RunsResponse>(this.baseUrl, '/runs', options);
   }
 
+  async getHarborTasks(
+    options?: RequestOptions
+  ): Promise<{ tasks: Array<Record<string, unknown>> }> {
+    return request<{ tasks: Array<Record<string, unknown>> }>(
+      this.baseUrl,
+      '/harbor-tasks',
+      options
+    );
+  }
+
   /**
    * Submit a new generation run.
    * POST /api/runs
@@ -308,6 +318,10 @@ export const createRun = (
 
 export const getRun = (runId: string, options?: RequestOptions): Promise<RunResponse> =>
   defaultClient.getRun(runId, options);
+
+export const getHarborTasks = (
+  options?: RequestOptions
+): Promise<{ tasks: Array<Record<string, unknown>> }> => defaultClient.getHarborTasks(options);
 
 export const listTasks = (runId: string, options?: RequestOptions): Promise<TasksResponse> =>
   defaultClient.listTasks(runId, options);

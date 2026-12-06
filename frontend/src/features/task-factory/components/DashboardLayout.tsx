@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Link } from '../router';
 import { useRouter } from '../router-utils';
-import { useGitHubAuth } from '../auth';
+import { useGitHubAuth, isLocalDemoMode } from '../auth';
 import {
   PlayCircle,
   Network,
@@ -41,6 +41,7 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   const { pathname } = useRouter();
   const { session, signOut } = useGitHubAuth();
+  const demoMode = isLocalDemoMode();
   const [isDark, setIsDark] = React.useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem('swyrith-theme');
@@ -159,7 +160,7 @@ export function DashboardLayout({
                       {session?.user?.login ? `@${session.user.login}` : 'GitHub User'}
                     </div>
                     <div className="font-mono text-[10px] text-muted-foreground truncate">
-                      github
+                      {demoMode ? 'read-only demo' : 'github'}
                     </div>
                   </div>
                 </div>
@@ -213,6 +214,11 @@ export function DashboardLayout({
             </div>
 
             <div className="flex items-center gap-3">
+              {demoMode && (
+                <span className="inline-flex items-center rounded border border-secondary/40 bg-secondary/10 px-2 py-0.5 font-mono text-[11px] text-secondary">
+                  Read-only Demo
+                </span>
+              )}
               {headerActions}
               <Button
                 variant="ghost"
