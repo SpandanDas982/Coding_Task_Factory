@@ -6,10 +6,10 @@ interface HeroSectionProps {
 }
 
 const PIPELINE_NODES = [
-  { id: 'repo', label: 'Repository', meta: 'tinydb @ 811910c', icon: GitCommit },
-  { id: 'factory', label: 'Task Factory', meta: 'Type A / Type B', icon: Cpu },
-  { id: 'sandbox', label: 'Sandbox', meta: 'Docker isolated', icon: Box },
-  { id: 'gates', label: 'Validation Gates', meta: 'G1–G7 + Arena', icon: Shield },
+  { id: 'repo', label: 'Repository', meta: 'click @ c06d2d0', icon: GitCommit },
+  { id: 'factory', label: 'Task Factory', meta: 'Type B Feature', icon: Cpu },
+  { id: 'sandbox', label: 'Sandbox', meta: 'Isolated execution', icon: Box },
+  { id: 'gates', label: 'Validation Gates', meta: 'G1–G7 + Harbor', icon: Shield },
   { id: 'passport', label: 'Task Passport', meta: 'SHA-256 sealed', icon: CheckCircle2 },
 ];
 
@@ -197,7 +197,7 @@ export function HeroSection({ onOpenDashboard }: HeroSectionProps) {
                   Validation Gates (G1–G7)
                 </span>
                 <span className="font-mono text-[11px] text-[#c4c8d4]">
-                  task-001 · QueryInstance.__init__
+                  task-001 · pass_context
                 </span>
               </div>
 

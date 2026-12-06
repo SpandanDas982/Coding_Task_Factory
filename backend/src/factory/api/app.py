@@ -245,10 +245,21 @@ def create_app(store: FileStore | None = None) -> FastAPI:
             second_patch=None,
         )
 
+        harbor_ev: dict[str, Any] | None = None
+        store_root = getattr(active_store, "root", None)
+        if store_root is not None:
+            ev_path = Path(store_root).parent / "harbor_tasks" / f"{run_id}-{task_id}" / "harbor_evidence.json"
+            if ev_path.is_file() and not ev_path.is_symlink():
+                try:
+                    harbor_ev = json.loads(ev_path.read_text(encoding="utf-8"))
+                except Exception:
+                    harbor_ev = None
+
         return TaskResponse(
             task=task_detail,
             passport_verification=passport_verification,
             hidden_redacted=True,
+            harbor_evidence=harbor_ev,
         )
 
     @app.get("/runs/{run_a}/diff/{run_b}", response_model=DiffResponse, responses={400: {"model": ApiError}, 404: {"model": ApiError}})

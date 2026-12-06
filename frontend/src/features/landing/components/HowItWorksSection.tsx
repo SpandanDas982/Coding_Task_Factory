@@ -3,25 +3,25 @@ const STEPS = [
     num: '01',
     title: 'Connect a Repository',
     description: 'Select a repository and its pinned source revision.',
-    meta: 'git checkout 811910ccf6ee',
+    meta: 'git checkout c06d2d0a6aee',
   },
   {
     num: '02',
     title: 'Generate Coding Tasks',
-    description: 'Create restoration or feature implementation challenges with specifications and tests.',
-    meta: 'Type A (Restore) · Type B (Feature)',
+    description: 'Create bounded feature implementation challenges with frozen specifications and independent hidden tests.',
+    meta: 'Type B (Feature Implementation)',
   },
   {
     num: '03',
     title: 'Validate Everything',
-    description: 'Execute solutions in isolated environments and apply the relevant validation gates and adversarial checks.',
-    meta: 'Docker sandbox · G1–G7 + Arena',
+    description: 'Execute solutions in isolated environments and verify against G1–G7 gates, Arena checks, and Harbor NOP/Oracle runs.',
+    meta: 'Isolated sandbox · G1–G7 + Harbor',
   },
   {
     num: '04',
     title: 'Inspect the Evidence',
-    description: 'Explore task passports, model evaluation results, artifacts and replay comparisons.',
-    meta: 'passport.json · 0.0s replay',
+    description: 'Explore task passports, WEAK/STRONG model evaluation results, and raw Harbor verifier evidence.',
+    meta: 'passport.json · Harbor 0.25.x',
   },
 ];
 

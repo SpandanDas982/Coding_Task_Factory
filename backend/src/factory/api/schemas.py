@@ -241,6 +241,7 @@ class TaskResponse(BaseModel):
     task: PublicTaskDetail
     passport_verification: PassportVerification
     hidden_redacted: Literal[True] = True
+    harbor_evidence: dict[str, Any] | None = None
 
 
 class TaskHashPair(BaseModel):

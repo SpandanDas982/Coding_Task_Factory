@@ -443,6 +443,192 @@ export function TaskDetailPage({ runId, taskId }: { runId: string; taskId: strin
             )}
           </div>
         </div>
+
+        {/* Recorded Arena, Model Evaluation, and Harbor Evidence Panels */}
+        {task && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            {/* Arena Adversarial Outcomes */}
+            <Card className="bg-card border border-border/40 rounded-md p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between border-b border-border/20 pb-2.5">
+                <h3 className="font-heading text-sm font-semibold text-foreground">
+                  Arena Adversarial Outcomes
+                </h3>
+                <span className="font-mono text-[11px] text-muted-foreground">G4</span>
+              </div>
+              {(() => {
+                const arena = (task.arena_result ?? null) as {
+                  outcomes?: Record<string, string>;
+                  repair_attempt?: number;
+                } | null;
+                const outcomes = arena?.outcomes ? Object.entries(arena.outcomes) : [];
+                if (outcomes.length === 0) {
+                  return (
+                    <p className="text-xs text-muted-foreground">
+                      No Arena alternative outcomes recorded for this task.
+                    </p>
+                  );
+                }
+                const counts = { killed: 0, survived: 0, invalid: 0, unresolved: 0 };
+                for (const [, v] of outcomes) {
+                  if (v === 'killed') counts.killed += 1;
+                  else if (v === 'survived') counts.survived += 1;
+                  else if (v === 'invalid') counts.invalid += 1;
+                  else counts.unresolved += 1;
+                }
+                return (
+                  <div className="flex flex-col gap-3 text-xs">
+                    <div className="grid grid-cols-4 gap-1.5 font-mono text-[11px]">
+                      <div className="rounded border border-border/40 bg-muted/30 p-2 text-center">
+                        <div className="text-foreground font-semibold tabular-nums">{counts.killed}</div>
+                        <div className="text-muted-foreground">killed</div>
+                      </div>
+                      <div className="rounded border border-border/40 bg-muted/30 p-2 text-center">
+                        <div className="text-foreground font-semibold tabular-nums">{counts.survived}</div>
+                        <div className="text-muted-foreground">survived</div>
+                      </div>
+                      <div className="rounded border border-border/40 bg-muted/30 p-2 text-center">
+                        <div className="text-foreground font-semibold tabular-nums">{counts.invalid}</div>
+                        <div className="text-muted-foreground">invalid</div>
+                      </div>
+                      <div className="rounded border border-border/40 bg-muted/30 p-2 text-center">
+                        <div className="text-foreground font-semibold tabular-nums">{counts.unresolved}</div>
+                        <div className="text-muted-foreground">unresolved</div>
+                      </div>
+                    </div>
+                    {counts.killed === 0 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        Zero qualified alternatives were killed ({counts.invalid} invalid, {counts.unresolved} unresolved).
+                      </p>
+                    )}
+                    <ul className="space-y-1.5">
+                      {outcomes.map(([hash, status]) => (
+                        <li
+                          key={hash}
+                          className="flex items-center justify-between font-mono text-[11px] bg-muted/20 border border-border/30 rounded px-2.5 py-1.5"
+                        >
+                          <span className="text-muted-foreground truncate max-w-[160px]" title={hash}>
+                            {hash}
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] font-mono ${
+                              status === 'killed'
+                                ? 'border-success/40 text-success'
+                                : status === 'survived'
+                                ? 'border-destructive/40 text-destructive'
+                                : 'border-border/60 text-muted-foreground'
+                            }`}
+                          >
+                            {status}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+            </Card>
+
+            {/* WEAK / STRONG Model Evaluations */}
+            <Card className="bg-card border border-border/40 rounded-md p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between border-b border-border/20 pb-2.5">
+                <h3 className="font-heading text-sm font-semibold text-foreground">
+                  WEAK / STRONG Evaluations
+                </h3>
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {task.eval_results?.length ?? 0} runs
+                </span>
+              </div>
+              {task.eval_results && task.eval_results.length > 0 ? (
+                <div className="space-y-2">
+                  {task.eval_results.map((ev, idx) => {
+                    const role = String(ev.role ?? `EVAL_${idx + 1}`);
+                    const model = String(ev.model ?? 'unknown');
+                    const resolved = Boolean(ev.resolved);
+                    const tokens = typeof ev.tokens === 'number' ? ev.tokens : null;
+                    const timeS = typeof ev.time_s === 'number' ? ev.time_s : null;
+                    return (
+                      <div
+                        key={`${role}-${idx}`}
+                        className="p-2.5 rounded border border-border/40 bg-muted/20 flex flex-col gap-1 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-semibold text-foreground">{role}</span>
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] font-mono ${
+                              resolved
+                                ? 'border-success/40 text-success'
+                                : 'border-destructive/40 text-destructive'
+                            }`}
+                          >
+                            {resolved ? 'resolved' : 'unresolved'}
+                          </Badge>
+                        </div>
+                        <div className="font-mono text-[11px] text-muted-foreground truncate" title={model}>
+                          {model}
+                        </div>
+                        <div className="font-mono text-[10px] text-muted-foreground">
+                          {tokens !== null ? `${tokens.toLocaleString()} tok` : '—'}
+                          {timeS !== null ? ` · ${timeS.toFixed(1)}s` : ''}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  No WEAK / STRONG model evaluations recorded for this task.
+                </p>
+              )}
+            </Card>
+
+            {/* Harbor 0.25.x Qualification Evidence */}
+            <Card className="bg-card border border-border/40 rounded-md p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between border-b border-border/20 pb-2.5">
+                <h3 className="font-heading text-sm font-semibold text-foreground">
+                  Harbor Qualification Evidence
+                </h3>
+                <span className="font-mono text-[11px] text-muted-foreground">0.25.x</span>
+              </div>
+              {data?.harbor_evidence ? (
+                <div className="flex flex-col gap-2.5 text-xs font-mono">
+                  <div className="flex items-center justify-between p-2 rounded border border-border/40 bg-muted/20">
+                    <span className="text-muted-foreground">NOP Reward</span>
+                    <span className="text-foreground">
+                      {String(data.harbor_evidence.nop_reward)} (err={String(data.harbor_evidence.nop_exceptions)})
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between p-2 rounded border border-border/40 bg-muted/20">
+                    <span className="text-muted-foreground">Oracle Reward</span>
+                    <span className="text-success">
+                      {String(data.harbor_evidence.oracle_reward)} (err={String(data.harbor_evidence.oracle_exceptions)})
+                    </span>
+                  </div>
+                  {Boolean(data.harbor_evidence.nop_raw_check) && (
+                    <div className="text-[11px] text-muted-foreground">
+                      NOP check: <span className="text-foreground">{String(data.harbor_evidence.nop_raw_check)}</span>
+                    </div>
+                  )}
+                  {Boolean(data.harbor_evidence.oracle_raw_check) && (
+                    <div className="text-[11px] text-muted-foreground">
+                      Oracle check: <span className="text-foreground">{String(data.harbor_evidence.oracle_raw_check)}</span>
+                    </div>
+                  )}
+                  {Boolean(data.harbor_evidence.package_sha256) && (
+                    <div className="text-[11px] text-muted-foreground truncate" title={String(data.harbor_evidence.package_sha256)}>
+                      pkg sha256: <span className="text-secondary">{String(data.harbor_evidence.package_sha256).slice(0, 16)}...</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  No Harbor qualification evidence recorded for this task.
+                </p>
+              )}
+            </Card>
+          </div>
+        )}
       </div>
     </DashboardLayout>
   );

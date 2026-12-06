@@ -176,6 +176,7 @@ export interface TaskResponse {
   task: PublicTaskDetail
   passport_verification: PassportVerification
   hidden_redacted: true
+  harbor_evidence?: Record<string, unknown> | null
 }
 
 export interface TaskHashPair {
