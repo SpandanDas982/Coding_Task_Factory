@@ -284,11 +284,12 @@ SWYRITH aims to reduce manual benchmark preparation and false confidence in gene
 
 ## Documentation
 
-- [Project scope and demo](docs/PROJECT.MD)
-- [Product requirements and validation contract](docs/PRD.MD)
+- [Technical Report (Track 1 Submission)](docs/TECHNICAL_REPORT.md)
 - [Architecture](docs/ARCHITECTURE.MD)
-- [Release evidence](docs/EVIDENCE.md)
-- [Machine-readable run summaries](docs/evidence-summary.json)
+- [Release Evidence](docs/EVIDENCE.md)
+- [Demo & Recording Guide](docs/DEMO_GUIDE.md)
+- [Security](docs/SECURITY.md)
+- [Archived Planning & Historical Docs](docs/archive/README.md)
 
 ## Track 1 Harbor 0.25.x Submission (`pallets/click`)
 
